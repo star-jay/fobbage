@@ -1,0 +1,17 @@
+meta {
+  name: answers/GET list
+  type: http
+  seq: 21
+}
+
+get {
+  url: {{hostname}}answers/
+  auth: inherit
+}
+
+tests {
+  test("should return answers list", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body).to.be.an("array");
+  });
+}

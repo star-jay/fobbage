@@ -1,0 +1,29 @@
+meta {
+  name: sessions/POST new-round
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{hostname}}sessions/{{session_id}}/new_round/
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "multiplier": 1,
+    "number_of_questions": 3
+  }
+}
+
+tests {
+  test("should create new round", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.active_fobbit).to.not.be.null;
+  });
+}
+
+script:post-response {
+  bru.setEnvVar("fobbit_id", res.body.active_fobbit.id);
+}

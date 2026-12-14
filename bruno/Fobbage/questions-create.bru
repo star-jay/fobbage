@@ -1,0 +1,34 @@
+meta {
+  name: questions/POST create
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{hostname}}questions/
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "text": "What is the capital of France?",
+    "correct_answer": "Paris",
+    "quiz": {{quiz_id}},
+    "order": 1,
+    "image_url": "https://example.com/france.jpg",
+    "player": {{user_id}}
+  }
+}
+
+tests {
+  test("should create question", function() {
+    expect(res.status).to.equal(201);
+    expect(res.body.text).to.equal("What is the capital of France?");
+    expect(res.body.id).to.be.a("number");
+  });
+}
+
+script:post-response {
+  bru.setEnvVar("question_id", res.body.id);
+}

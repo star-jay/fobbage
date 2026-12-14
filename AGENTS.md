@@ -1,0 +1,1 @@
+Read `CLAUDE.md` in this folder first. Short version: Fobbage is a personal project. Host and deploy only on the owner's personal accounts (personal Supabase, Render/Koyeb/Fly, Cloudflare/Netlify/Vercel, GitHub `star-jay/fobbage`). Never use Whale company resources or Whale-logged-in connectors for it. Do not create, push or deploy anything without the owner's go-ahead in chat.

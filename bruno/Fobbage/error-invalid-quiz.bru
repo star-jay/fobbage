@@ -1,0 +1,23 @@
+meta {
+  name: error/invalid-quiz
+  type: http
+  seq: 19
+}
+
+post {
+  url: {{hostname}}quizes/
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "title": ""
+  }
+}
+
+tests {
+  test("should validate quiz creation", function() {
+    expect(res.status).to.equal(400);
+  });
+}

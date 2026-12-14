@@ -1,11 +1,29 @@
 meta {
-  name: quizzes/ POST
+  name: quizzes/POST create
   type: http
-  seq: 1
+  seq: 4
 }
 
 post {
   url: {{hostname}}quizes/
-  body: none
+  body: json
   auth: inherit
+}
+
+body:json {
+  {
+    "title": "Bruno's Test Quiz"
+  }
+}
+
+tests {
+  test("should create quiz", function() {
+    expect(res.status).to.equal(201);
+    expect(res.body.title).to.equal("Bruno's Test Quiz");
+    expect(res.body.id).to.be.a("number");
+  });
+}
+
+script:post-response {
+  bru.setEnvVar("quiz_id", res.body.id);
 }

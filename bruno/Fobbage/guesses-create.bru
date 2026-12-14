@@ -1,0 +1,24 @@
+meta {
+  name: guesses/POST create
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{hostname}}guesses/
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "answer": {{answer_id}}
+  }
+}
+
+tests {
+  test("should create guess", function() {
+    expect(res.status).to.equal(201);
+    expect(res.body.answer).to.equal(parseInt(bru.getEnvVar("answer_id")));
+  });
+}

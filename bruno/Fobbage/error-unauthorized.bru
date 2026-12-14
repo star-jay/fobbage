@@ -1,0 +1,16 @@
+meta {
+  name: error/unauthorized
+  type: http
+  seq: 18
+}
+
+get {
+  url: {{hostname}}quizes/
+  auth: none
+}
+
+tests {
+  test("should return 401 for unauthorized access", function() {
+    expect(res.status).to.equal(401);
+  });
+}

@@ -1,0 +1,196 @@
+QUIZ = {
+    "title": "Test quiz",
+    "questions": [
+        {"round": 1, "text": "Q1?", "correct_answer": "Unicorn"},
+        {"round": 1, "text": "Q2?", "correct_answer": "Saturn"},
+        {"round": 2, "text": "Q3?", "correct_answer": "Gold"},
+    ],
+}
+API = "/api/v1"
+
+
+def auth(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+class Game:
+    def __init__(self, client):
+        self.c = client
+        quiz = client.post(f"{API}/quizzes", json=QUIZ).json()["quiz"]
+        g = client.post(f"{API}/games", json={"quiz_id": quiz["id"]}).json()
+        self.code, self.host = g["code"], g["host_token"]
+        self.players: dict[str, dict] = {}
+
+    def join(self, nick):
+        r = self.c.post(f"{API}/games/{self.code}/players", json={"nickname": nick})
+        assert r.status_code == 201, r.text
+        body = r.json()
+        self.players[nick] = {"id": body["player"]["id"], "token": body["player_token"]}
+        return body
+
+    def host_do(self, action, expect=200):
+        step = self.state()["step"]
+        r = self.c.post(f"{API}/games/{self.code}/{action}", json={"expected_step": step}, headers=auth(self.host))
+        assert r.status_code == expect, r.text
+        return r.json()
+
+    def state(self):
+        return self.c.get(f"{API}/games/{self.code}/host", headers=auth(self.host)).json()
+
+    def me(self, nick):
+        return self.c.get(f"{API}/games/{self.code}/me", headers=auth(self.players[nick]["token"])).json()
+
+    def bluff(self, nick, text, expect=200):
+        r = self.c.put(f"{API}/games/{self.code}/bluff", json={"text": text}, headers=auth(self.players[nick]["token"]))
+        assert r.status_code == expect, r.text
+        return r
+
+    def answer_id(self, nick, text):
+        return next(a["id"] for a in self.me(nick)["answers"] if a["text"].lower() == text.lower())
+
+    def guess(self, nick, text):
+        r = self.c.put(
+            f"{API}/games/{self.code}/guess",
+            json={"answer_id": self.answer_id(nick, text)},
+            headers=auth(self.players[nick]["token"]),
+        )
+        assert r.status_code == 200, r.text
+
+
+def test_full_game_scores(client):
+    g = Game(client)
+    for n in ("Ann", "Ben", "Cy"):
+        g.join(n)
+    assert g.state()["status"] == "lobby"
+    g.host_do("start")
+
+    # Round 1, Q1 bluffing
+    assert g.me("Ann")["question"]["text"] == "Q1?"
+    g.bluff("Ann", "Cow")
+    g.bluff("Ben", "Deer")
+    g.bluff("Cy", "  cow ")
+    assert g.state()["bluffed_count"] == 3
+    g.host_do("next")  # Q2 bluffing
+    for n in ("Ann", "Ben", "Cy"):
+        g.bluff(n, f"{n} idea")
+    g.host_do("next")  # guessing Q1
+
+    st = g.state()
+    assert st["status"] == "guessing"
+    texts = sorted(a["text"].lower() for a in st["answers"])
+    assert texts == ["cow", "deer", "unicorn"]  # "cow" deduped, real answer mixed in
+    assert all("is_correct" not in a for a in st["answers"])  # no leak while guessing
+
+    g.guess("Ann", "unicorn")
+    g.guess("Ben", "cow")
+    g.guess("Cy", "cow")  # Cy picks his own bluff
+    g.host_do("reveal")
+    st = g.state()
+    assert st["status"] == "reveal"
+    # Ann: +1000 correct, +500 (two guessers on Cow, shared by 2 owners, but Cy voided his own)
+    assert st["turn_points"][g.players["Ann"]["id"]] == 1500
+    assert st["turn_points"][g.players["Ben"]["id"]] == 0
+    assert st["turn_points"][g.players["Cy"]["id"]] == 0
+    me = g.me("Ann")
+    assert me["turn_result"]["was_correct"] and me["turn_result"]["points"] == 1500
+
+    g.host_do("next")  # guessing Q2
+    for n in ("Ann", "Ben", "Cy"):
+        g.guess(n, "saturn")
+    g.host_do("reveal")
+    g.host_do("next")  # scoreboard end of round 1
+    st = g.state()
+    assert st["status"] == "scoreboard" and st["has_next_round"]
+    assert st["scoreboard"][0]["nickname"] == "Ann" and st["scoreboard"][0]["score"] == 2500
+
+    g.host_do("next")  # round 2, multiplier 2
+    assert g.state()["multiplier"] == 2
+    for n in ("Ann", "Ben", "Cy"):
+        g.bluff(n, f"{n} gold")
+    g.host_do("next")  # guessing
+    g.guess("Ben", "gold")
+    g.guess("Ann", "Ben gold")
+    g.guess("Cy", "Ben gold")
+    g.host_do("reveal")
+    st = g.state()
+    assert st["turn_points"][g.players["Ben"]["id"]] == 4000  # 2000 for the real answer + 2000 for fooling Ann and Cy (x2 round)
+    g.host_do("next")
+    assert g.state()["status"] == "scoreboard"
+    g.host_do("next")
+    assert g.state()["status"] == "finished"
+    board = client.get(f"{API}/games/{g.code}/scoreboard").json()["scoreboard"]
+    assert [r["rank"] for r in board] == [1, 2, 3]
+
+
+def test_rejoin_with_token_and_reclaim(client):
+    g = Game(client)
+    g.join("Ann")
+    g.join("Ben")
+    # same token keeps working (the "same user" on refresh)
+    assert g.me("Ann")["me"]["nickname"] == "Ann"
+    # nickname taken -> 409
+    r = client.post(f"{API}/games/{g.code}/players", json={"nickname": "ann"})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "nickname_taken"
+    # lost token: roster + reclaim
+    roster = client.get(f"{API}/games/{g.code}/roster").json()["players"]
+    ann = next(p for p in roster if p["nickname"] == "Ann")
+    old = g.players["Ann"]["token"]
+    r = client.post(f"{API}/games/{g.code}/players/{ann['id']}/reclaim")
+    new = r.json()["player_token"]
+    assert client.get(f"{API}/games/{g.code}/me", headers=auth(new)).status_code == 200
+    assert client.get(f"{API}/games/{g.code}/me", headers=auth(old)).status_code == 401
+    assert g.state()["players"][0]["reclaim_count"] == 1
+
+
+def test_rules_guard_rails(client):
+    g = Game(client)
+    g.join("Ann")
+    g.host_do("start", expect=409)  # not enough players
+    g.join("Ben")
+    g.host_do("start")
+    g.bluff("Ann", "unicorn", expect=409)  # equals the real answer
+    g.bluff("Ann", "x" * 81, expect=422)
+    # stale host click
+    r = client.post(f"{API}/games/{g.code}/next", json={"expected_step": 0}, headers=auth(g.host))
+    assert r.status_code == 409 and r.json()["error"]["code"] == "stale_version"
+    # players cannot drive the game, strangers cannot play
+    r = client.post(f"{API}/games/{g.code}/next", json={}, headers=auth(g.players["Ann"]["token"]))
+    assert r.status_code == 401
+    assert client.get(f"{API}/games/{g.code}/me").status_code == 401
+    # can't guess while bluffing
+    r = client.put(f"{API}/games/{g.code}/guess", json={"answer_id": g.players["Ann"]["id"]}, headers=auth(g.players["Ann"]["token"]))
+    assert r.status_code == 409
+    # since= short-circuit
+    v = g.me("Ann")["version"]
+    r = client.get(f"{API}/games/{g.code}/me?since={v}", headers=auth(g.players["Ann"]["token"]))
+    assert r.status_code == 304
+
+
+def test_kick_and_quiz_ownership(client):
+    g = Game(client)
+    g.join("Ann")
+    pid = g.players["Ann"]["id"]
+    assert client.delete(f"{API}/games/{g.code}/players/{pid}", headers=auth(g.host)).status_code == 204
+    assert client.get(f"{API}/games/{g.code}/me", headers=auth(g.players["Ann"]["token"])).status_code == 403
+
+    made = client.post(f"{API}/quizzes", json=QUIZ).json()
+    qid, tok = made["quiz"]["id"], made["edit_token"]
+    assert client.put(f"{API}/quizzes/{qid}", json=QUIZ, headers=auth("nope")).status_code == 401
+    assert client.put(f"{API}/quizzes/{qid}", json={**QUIZ, "title": "New"}, headers=auth(tok)).json()["title"] == "New"
+    assert client.delete(f"{API}/quizzes/{qid}", headers=auth(tok)).status_code == 204
+    assert client.get(f"{API}/quizzes/{qid}").status_code == 404
+
+
+def test_sample_quiz_seeded_and_healthz(client):
+    assert client.get("/healthz").json() == {"ok": True}
+    titles = [q["title"] for q in client.get(f"{API}/quizzes").json()]
+    assert "Pub Night Classics" in titles
+
+
+def test_cors_preflight(client):
+    r = client.options(
+        f"{API}/quizzes",
+        headers={"Origin": "http://localhost:5173", "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "authorization"},
+    )
+    assert r.status_code == 200
+    assert r.headers["access-control-allow-origin"] == "http://localhost:5173"

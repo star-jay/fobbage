@@ -7,20 +7,20 @@ username:=env('DJANGO_SUPERUSER_USERNAME')
 email:=env('DJANGO_SUPERUSER_EMAIL')
 password:=env('DJANGO_SUPERUSER_PASSWORD')
 
-default:
-    echo 'Hello, world!'
+venv:
+    backend/.venv/Scripts/activate
+
+manage *ARGS: 
+    python backend/manage.py {{ARGS}}
 
 test:
     pytest
 
-serve: manage
-    runserver
+serve: 
+    python backend/manage.py runserver
 
-manage *ARGS:
-    python backend/manage.py {{ARGS}}
+createsuperuser:
+    python backend/manage.py createsuperuser --noinput
 
-createsuperuser: manage
-    createsuperuser --noinput --username {{username}} --email {{email}} --password {{password}}
-
-migrate: manage
-    migrate
+migrate:
+    python backend/manage.py migrate

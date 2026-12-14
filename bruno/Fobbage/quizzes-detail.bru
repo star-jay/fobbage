@@ -1,0 +1,17 @@
+meta {
+  name: quizzes/GET detail
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{hostname}}quizes/{{quiz_id}}/
+  auth: inherit
+}
+
+tests {
+  test("should return quiz details", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.id).to.equal(parseInt(bru.getEnvVar("quiz_id")));
+  });
+}

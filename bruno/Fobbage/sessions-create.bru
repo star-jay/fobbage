@@ -1,0 +1,33 @@
+meta {
+  name: sessions/POST create
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{hostname}}sessions/
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "name": "Bruno Test Session",
+    "quiz": {{quiz_id}},
+    "settings": {
+      "rounds": []
+    }
+  }
+}
+
+tests {
+  test("should create session", function() {
+    expect(res.status).to.equal(201);
+    expect(res.body.name).to.equal("Bruno Test Session");
+    expect(res.body.id).to.be.a("number");
+  });
+}
+
+script:post-response {
+  bru.setEnvVar("session_id", res.body.id);
+}

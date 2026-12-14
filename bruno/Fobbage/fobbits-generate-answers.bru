@@ -1,0 +1,22 @@
+meta {
+  name: fobbits/POST generate-answers
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{hostname}}fobbits/{{fobbit_id}}/generate_answers/
+  auth: inherit
+}
+
+tests {
+  test("should generate answers", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.answers).to.be.an("array");
+    expect(res.body.answers.length).to.be.greaterThan(0);
+  });
+}
+
+script:post-response {
+  bru.setEnvVar("answer_id", res.body.answers[0].id);
+}

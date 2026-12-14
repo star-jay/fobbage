@@ -1,0 +1,20 @@
+# Render blueprint (free web service). Set the secret env vars in the dashboard.
+services:
+  - type: web
+    name: fobbage-api
+    runtime: docker
+    dockerfilePath: ./api/Dockerfile
+    dockerContext: ./api
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: WEB_ORIGIN
+        sync: false
+      - key: PUBLIC_WEB_URL
+        sync: false
+      - key: TOKEN_PEPPER
+        generateValue: true
+      - key: AUTO_CREATE_TABLES
+        value: "false"

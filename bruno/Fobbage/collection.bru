@@ -1,9 +1,7 @@
 auth {
-  mode: apikey
+  mode: bearer
 }
 
-auth:apikey {
-  key: Authorization
-  value: Token {{token}}
-  placement: header
+auth:bearer {
+  token: {{token}}
 }
