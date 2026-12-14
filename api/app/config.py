@@ -22,7 +22,8 @@ class Settings(BaseSettings):
 
     @property
     def sqlalchemy_url(self) -> str:
-        url = self.database_url
+        # Dashboards make it easy to paste a stray space or quotes around the value.
+        url = self.database_url.strip().strip("\"'").strip()
         if url.startswith("postgres://"):
             url = "postgresql+psycopg://" + url[len("postgres://"):]
         elif url.startswith("postgresql://"):
