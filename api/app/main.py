@@ -1,13 +1,14 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import db as dbmod
 from app.config import get_settings
 from app.errors import install_handlers
-from app.models import Base
+from app.models import Base, Quiz
 from app.routes import games, quizzes
 from app.seed import seed_sample_quiz
 
@@ -40,6 +41,14 @@ def create_app() -> FastAPI:
 
     @app.get("/healthz")
     def healthz():
+        return {"ok": True}
+
+    # For an uptime pinger: a real table read counts as database activity, so it
+    # also keeps a free Supabase project from pausing. Render's health check uses
+    # /healthz instead, so a database hiccup never restarts the service.
+    @app.get("/healthz/db")
+    def healthz_db(db: Session = Depends(dbmod.get_db)):
+        db.scalar(select(func.count()).select_from(Quiz))
         return {"ok": True}
 
     return app

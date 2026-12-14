@@ -4,8 +4,8 @@ Three pieces, all free, no credit card needed on the usual plans:
 
 | Piece | Where | Free-tier notes |
 |---|---|---|
-| Database | Supabase (Postgres) | 500 MB; project pauses after 7 days idle (resume from the dashboard) |
-| API | Render, Koyeb or Fly (Docker) | Render free sleeps after 15 min idle; first request takes ~30 s. The web shows "waking the server" |
+| Database | Supabase (Postgres) | 500 MB; pauses after a week with too little database activity (resume from the dashboard). A few queries a day usually prevents it; the pinger below does that |
+| API | Render, Koyeb or Fly (Docker) | Render free: 750 instance hours a month (enough for one service around the clock), no expiry; sleeps after 15 min idle and takes about a minute to wake. The web shows "waking the server" |
 | Web | Cloudflare Pages, Netlify or Vercel | static, unlimited |
 
 Order matters: database, API, then web (the API needs the web URL for CORS and the QR link).
@@ -36,7 +36,7 @@ Environment variables (see `api/.env.example`):
 
 Check: open `https://<api>/healthz` (`{"ok":true}`) and `https://<api>/docs`.
 
-Optional: point a free uptime pinger (UptimeRobot, cron-job.org) at `/healthz` every 10 minutes to keep a sleeping host warm for the party.
+Recommended: point a free uptime pinger (UptimeRobot, cron-job.org) at `/healthz/db` every 10 minutes. It keeps the Render service awake (no one-minute wake-up at the party) and, because it reads a table, gives Supabase the database activity that stops a free project from pausing. Keep Render's own health check on `/healthz`, which does not touch the database.
 
 ## 3. Web
 Build settings for Cloudflare Pages / Netlify / Vercel: root `web`, build `npm run build`, output `dist`, env `VITE_API_URL=https://<api host>` (no `/api/v1`, no trailing slash).

@@ -138,7 +138,7 @@ Player actions (player token)
 - `PUT /games/{code}/likes/{answer_id}` · `DELETE …`
 
 Scoreboard: `GET /games/{code}/scoreboard` (public, by code).
-Health: `GET /healthz` (touches nothing, used by uptime pings to keep free hosts awake).
+Health: `GET /healthz` (touches nothing; the host's health check). `GET /healthz/db` (reads one table; for an uptime pinger, so the pings keep both the API host and a free Supabase project awake).
 
 Errors: `{error: {code, message}}`. Codes: `not_found`, `unauthorized`, `forbidden`, `stale_version`, `wrong_phase`, `nickname_taken`, `bluff_is_answer`, `validation`.
 

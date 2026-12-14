@@ -12,7 +12,7 @@ export class ApiError extends Error {
   }
 }
 
-/** Raised when the server is unreachable (free hosts sleep and take ~30 s to wake). */
+/** Raised when the server is unreachable (free hosts sleep and take up to a minute to wake). */
 export class NetworkError extends Error {}
 
 async function request<T>(method: string, path: string, opts: { token?: string; body?: unknown } = {}): Promise<T | null> {

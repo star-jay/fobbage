@@ -183,6 +183,7 @@ def test_kick_and_quiz_ownership(client):
 
 def test_sample_quiz_seeded_and_healthz(client):
     assert client.get("/healthz").json() == {"ok": True}
+    assert client.get("/healthz/db").json() == {"ok": True}
     titles = [q["title"] for q in client.get(f"{API}/quizzes").json()]
     assert "Pub Night Classics" in titles
 
