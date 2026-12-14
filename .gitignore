@@ -50,8 +50,8 @@ yarn-error.log*
 src/services/api/dndSession.txt
 
 
-# db dump
-*.json
+# db dump (root only; *.json everywhere hid package.json and tsconfig)
+/*.json
 dump.sql
 jun122023.sql
 
