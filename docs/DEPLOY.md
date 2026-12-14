@@ -12,7 +12,7 @@ Order matters: database, API, then web (the API needs the web URL for CORS and t
 
 ## 1. Database (Supabase)
 1. Create a project. Note the database password.
-2. Run `supabase/migrations/0001_init.sql` in the SQL editor (or `supabase db push`). It also enables RLS on every table with no policies, so the public Supabase API cannot read anything; only the FastAPI service does.
+2. Run `supabase/migrations/0001_init.sql` in the SQL editor, or with the CLI: `supabase login` and `supabase link --project-ref <ref>` in a normal terminal (they need a TTY), then `supabase db push --remote=<ref>` (CLI 3.x: a bare `--remote` may not find the linked ref). It also enables RLS on every table with no policies, so the public Supabase API cannot read anything; only the FastAPI service does.
 3. Project Settings > Database > Connection string > **Session pooler**. Copy it. It looks like `postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres`. The API rewrites the scheme to `postgresql+psycopg://` itself.
 
 Shortcut: leave `AUTO_CREATE_TABLES=true` for the first boot and the API creates the tables itself. Set it to `false` afterwards.
