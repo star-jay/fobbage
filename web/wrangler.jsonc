@@ -1,0 +1,11 @@
+// Cloudflare Workers static site. Build: `npm run build`, deploy: `npx wrangler deploy`.
+// VITE_API_URL must be set as a *build* variable (it is baked in at build time).
+{
+  "name": "fobbage",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // Unknown paths (e.g. /j/ABCD from the QR code) serve index.html.
+    "not_found_handling": "single-page-application"
+  }
+}
