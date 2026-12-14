@@ -4,7 +4,8 @@
 .editorconfig
 
 # database files
-*db.*
+*.db
+*.db-journal
 *.sqlite3
 
 # Project
