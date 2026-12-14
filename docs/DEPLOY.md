@@ -39,8 +39,11 @@ Check: open `https://<api>/healthz` (`{"ok":true}`) and `https://<api>/docs`.
 Recommended: point a free uptime pinger (UptimeRobot, cron-job.org) at `/healthz/db` every 10 minutes. It keeps the Render service awake (no one-minute wake-up at the party) and, because it reads a table, gives Supabase the database activity that stops a free project from pausing. Keep Render's own health check on `/healthz`, which does not touch the database.
 
 ## 3. Web
-Build settings for Cloudflare Pages / Netlify / Vercel: root `web`, build `npm run build`, output `dist`, env `VITE_API_URL=https://<api host>` (no `/api/v1`, no trailing slash).
-`web/public/_redirects` makes deep links like `/j/ABCD` (what the QR opens) fall back to `index.html` on Cloudflare Pages and Netlify. On Vercel add a rewrite of `/(.*)` to `/index.html`.
+Deep links like `/j/ABCD` (what the QR opens) must fall back to `index.html`.
+
+**Cloudflare Workers (what we use):** Workers & Pages > Create > import the repo. Path `web`, build `npm run build`, deploy `npx wrangler deploy`. Build variables (not runtime variables, Vite bakes them in): `VITE_API_URL=https://<api host>` (no `/api/v1`, no trailing slash), `NODE_VERSION=22`. `web/wrangler.jsonc` serves `dist` with `not_found_handling: single-page-application` for the deep links. Do not add a `_redirects` SPA rule: Workers rejects `/* /index.html 200` as an infinite loop.
+**Netlify / Cloudflare Pages:** root `web`, build `npm run build`, output `dist`, same `VITE_API_URL`. Add `web/public/_redirects` with `/* /index.html 200`.
+**Vercel:** same, plus a rewrite of `/(.*)` to `/index.html`.
 
 ## 4. Play
 1. Open the web URL, "Host a game", pick the sample quiz. Put the host screen on the TV.
