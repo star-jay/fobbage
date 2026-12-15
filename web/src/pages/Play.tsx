@@ -161,26 +161,20 @@ function Game({ code, me, onLost }: { code: string; me: StoredPlayer; onLost: ()
   const top = (
     <div className="phone-top">
       <div className="who"><Avatar name={v.me.nickname} color={v.me.avatar} />{v.me.nickname}</div>
-      <div className="pts">{v.me.score} pts</div>
+      {/* The score already counts this turn at the reveal; hide it so it gives nothing away. */}
+      {v.status !== 'reveal' && <div className="pts">{v.me.score} pts</div>}
     </div>
   )
 
-  if (v.status === 'reveal' && v.turn_result) {
-    const r = v.turn_result
-    const good = r.points > 0
-    const label = r.bluffed_real_answer ? 'You typed the real answer' : r.was_correct ? 'Correct' : good ? 'You fooled them' : 'Not this time'
+  // Never right/wrong on the phone: the TV reveals the answers step by step.
+  if (v.status === 'reveal') {
     return (
-      <main className={`phone ${good ? 'result-good' : ''}`} style={good ? undefined : { background: 'var(--surface)' }}>
+      <main className="phone">
         {top}
         <div className="grow" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 12 }}>
-          <div className="eyebrow" style={{ color: good ? 'var(--ink)' : 'var(--coral)' }}>{label}</div>
-          <div className="big-points">{good ? `+${r.points}` : '0'}</div>
-          <p style={{ fontSize: 22, lineHeight: 1.35 }}>
-            The real answer was <b>{r.correct_answer}</b>.
-            {r.bluffed_real_answer ? ' Your bluff was the real answer, so no points this turn.' : r.from_bluffs > 0 && ` Your bluff earned ${r.from_bluffs}.`}
-          </p>
+          <div className="eyebrow">Question {v.turn_index + 1} of {v.turn_count}</div>
+          <h1 className="phone-h1">Look at the big screen</h1>
         </div>
-        <div className="rank-card"><span>Your rank</span><strong>{v.me.rank}{ordinal(v.me.rank)} of {v.player_count}</strong></div>
         <p style={{ textAlign: 'center', fontWeight: 700 }}>Waiting for the host&hellip;</p>
       </main>
     )
@@ -259,7 +253,6 @@ function Game({ code, me, onLost }: { code: string; me: StoredPlayer; onLost: ()
         </>
       )}
 
-      {v.status === 'reveal' && <p className="muted">Look at the big screen&hellip;</p>}
 
       {(v.status === 'scoreboard' || v.status === 'finished') && (
         <>
@@ -275,13 +268,6 @@ function Game({ code, me, onLost }: { code: string; me: StoredPlayer; onLost: ()
       )}
     </main>
   )
-}
-
-const ordinal = (n: number | null) => {
-  if (!n) return ''
-  const s = ['th', 'st', 'nd', 'rd']
-  const v = n % 100
-  return s[(v - 20) % 10] || s[v] || s[0]
 }
 
 export function Play() {

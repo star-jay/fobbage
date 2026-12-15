@@ -80,6 +80,101 @@ function gridStyle(answers: AnswerRow[]) {
   return { '--cols': cols, '--answer-size': `${size}px` } as CSSProperties
 }
 
+type RevealStep = { kind: 'nobody'; rows: AnswerRow[] } | { kind: 'one'; row: AnswerRow }
+const picks = (a: AnswerRow) => a.picked_by?.length ?? 0
+const likesOf = (a: AnswerRow) => a.likes ?? 0
+
+/**
+ * The reveal in steps: first every bluff nobody picked or liked, together; then each other bluff
+ * on its own, fewest picks first (then fewest likes); the real answer last.
+ */
+function revealSteps(rows: AnswerRow[]): RevealStep[] {
+  const bluffs = rows.filter((a) => !a.is_correct)
+  const nobody = bluffs.filter((a) => !picks(a) && !likesOf(a))
+  const rest = bluffs
+    .filter((a) => picks(a) || likesOf(a))
+    .sort((a, b) => picks(a) - picks(b) || likesOf(a) - likesOf(b) || a.position - b.position)
+  return [
+    ...(nobody.length ? [{ kind: 'nobody', rows: nobody } as const] : []),
+    ...[...rest, ...rows.filter((a) => a.is_correct)].map((row) => ({ kind: 'one', row }) as const),
+  ]
+}
+
+/** The host clicks through the steps; the last one shows the turn's points and the server "next". */
+function Reveal({ v, done }: { v: HostView; done: ReactNode }) {
+  const steps = revealSteps(v.answers ?? [])
+  const [i, setI] = useState(0)
+  const at = Math.max(0, Math.min(i, steps.length - 1))
+  const step = steps[at]
+  const last = at >= steps.length - 1
+  const avatarOf = (n: string) => v.players.find((p) => p.nickname === n)?.avatar ?? 'coral'
+  const pts = (a: AnswerRow) => {
+    const picked = a.picked_by ?? []
+    if (a.is_correct) return picked.length ? `+${1000 * v.multiplier} each` : ''
+    const owners = (a.owners ?? []).filter((o) => !picked.includes(o))
+    if (!picked.length || !(a.owners ?? []).length) return ''
+    if (!owners.length) return 'own pick: 0'
+    return `${owners.join(', ')} +${Math.round((picked.length * 500 * v.multiplier) / (a.owners ?? []).length)}`
+  }
+  const bluffBy = (a: AnswerRow) => (a.owners?.length ? `bluff by ${a.owners.join(', ')}` : 'bluff')
+
+  return (
+    <>
+      <h1 className="host-title" style={{ fontSize: 'clamp(30px,3.6vw,44px)' }}>{v.question?.text}</h1>
+      <ScrollArea key={`r${v.step}-${at}`}>
+        {step?.kind === 'nobody' && (
+          <div className="reveal-stack">
+            <h2 className="reveal-head">Nobody fell for these</h2>
+            {step.rows.map((a) => (
+              <div className="reveal-row" key={a.id}>
+                <div className="txt">{a.text}<span className="tag">{bluffBy(a)}</span></div>
+              </div>
+            ))}
+          </div>
+        )}
+        {step?.kind === 'one' && (() => {
+          const a = step.row
+          const picked = a.picked_by ?? []
+          const long = (a.text?.length ?? 0) > 120
+          return (
+            <div className={`reveal-card ${a.is_correct ? 'correct' : ''}`}>
+              <div className="tag">{a.is_correct ? 'THE REAL ANSWER' : bluffBy(a)}</div>
+              <div className="txt" style={long ? { fontSize: 'clamp(28px,3vw,40px)' } : undefined}>{a.text}</div>
+              <div className="who">
+                {picked.length ? (
+                  <>
+                    <span>{a.is_correct ? 'Got it:' : 'Fooled:'}</span>
+                    {picked.map((n) => <span className="picker" key={n}><Avatar name={n} color={avatarOf(n)} />{n}</span>)}
+                  </>
+                ) : (
+                  <span>{a.is_correct ? 'Nobody got it' : 'Nobody picked it'}</span>
+                )}
+              </div>
+              {(pts(a) || !!likesOf(a)) && (
+                <div className="row">
+                  {pts(a) && <span className="pts">{pts(a)}</span>}
+                  {!!likesOf(a) && <span className="pill">{likesOf(a)} like{likesOf(a) > 1 ? 's' : ''}</span>}
+                </div>
+              )}
+            </div>
+          )
+        })()}
+      </ScrollArea>
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <div className="muted" style={{ fontSize: 20 }}>
+          {last
+            ? v.players.filter((p) => v.turn_points?.[p.id]).map((p) => `${p.nickname} +${v.turn_points?.[p.id]}`).join(' · ') || 'No points this time'
+            : `${at + 1} of ${steps.length}`}
+        </div>
+        <div className="row">
+          {at > 0 && <button className="btn small ghost" onClick={() => setI(at - 1)}>Back</button>}
+          {last ? done : <button className="btn small" onClick={() => setI(at + 1)}>Next</button>}
+        </div>
+      </div>
+    </>
+  )
+}
+
 /** Bluffing: a long question gets a smaller font so the "who's in" panel stays on screen. */
 const questionSize = (text = '') => (text.length > 200 ? 'clamp(32px,3.6vw,48px)' : text.length > 100 ? 'clamp(36px,4.6vw,64px)' : undefined)
 
@@ -203,47 +298,7 @@ export function HostGame() {
       )}
 
       {v.status === 'reveal' && (
-        <>
-          <h1 className="host-title" style={{ fontSize: 'clamp(30px,3.6vw,44px)' }}>{v.question?.text}</h1>
-          <ScrollArea key={`r${v.step}`}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {/* The real answer first, then the bluffs that fooled the most people. */}
-            {[...(v.answers ?? [])]
-              .sort((a, b) => Number(b.is_correct) - Number(a.is_correct) || (b.picked_by?.length ?? 0) - (a.picked_by?.length ?? 0) || a.position - b.position)
-              .map((a) => {
-              const byName = (n: string) => v.players.find((p) => p.nickname === n)
-              const pts = (a: NonNullable<HostView['answers']>[number]) => {
-                const picked = a.picked_by ?? []
-                if (a.is_correct) return picked.length ? `+${1000 * v.multiplier} each` : ''
-                const owners = (a.owners ?? []).filter((o) => !picked.includes(o))
-                if (!picked.length || !(a.owners ?? []).length) return ''
-                if (!owners.length) return 'own pick: 0'
-                return `${owners.join(', ')} +${Math.round((picked.length * 500 * v.multiplier) / (a.owners ?? []).length)}`
-              }
-              return (
-                <div className={`reveal-row ${a.is_correct ? 'correct' : ''}`} key={a.id}>
-                  <div className="txt">
-                    {a.text}
-                    {a.is_correct ? <span className="tag">THE REAL ANSWER</span> : a.owners?.length ? <span className="tag">bluff by {a.owners.join(', ')}</span> : null}
-                  </div>
-                  <div className="pickers" aria-label="picked by">
-                    {a.picked_by?.map((n) => <Avatar key={n} name={n} color={byName(n)?.avatar ?? 'coral'} />)}
-                    {!a.picked_by?.length && <span className="muted">nobody</span>}
-                  </div>
-                  {pts(a) && <span className="pts">{pts(a)}</span>}
-                  {!!a.likes && <span className="pill">{a.likes} like{a.likes > 1 ? 's' : ''}</span>}
-                </div>
-              )
-            })}
-          </div>
-          </ScrollArea>
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <div className="muted" style={{ fontSize: 20 }}>
-              {v.players.filter((p) => v.turn_points?.[p.id]).map((p) => `${p.nickname} +${v.turn_points?.[p.id]}`).join(' · ') || 'No points this time'}
-            </div>
-            {actBtn('next', v.turn_index + 1 < v.turn_count ? 'Next question' : 'Scoreboard')}
-          </div>
-        </>
+        <Reveal key={`${v.round}-${v.turn_index}`} v={v} done={actBtn('next', v.turn_index + 1 < v.turn_count ? 'Next question' : 'Scoreboard')} />
       )}
 
       {(v.status === 'scoreboard' || v.status === 'finished') && (

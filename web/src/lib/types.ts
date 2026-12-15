@@ -64,15 +64,6 @@ export interface MeView extends ViewBase {
   my_bluff: string | null
   my_guess: string | null
   my_likes: string[]
-  turn_result?: {
-    points: number
-    from_guess: number
-    from_bluffs: number
-    was_correct: boolean
-    /** Their bluff was the real answer: 0 for the turn, even with a correct vote. */
-    bluffed_real_answer: boolean
-    correct_answer: string | null
-  }
 }
 
 export interface QuizSummary {

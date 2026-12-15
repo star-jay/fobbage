@@ -59,7 +59,7 @@ Per round:
 1. **Bluff pass.** For each question in order, players see the question and type a bluff (max 400 chars; the box just stops there, no counter). A bluff equal to the real answer is accepted. When all connected players have bluffed, or the host forces it, the host moves to the next question.
 2. After the last question of the round, host starts the **guess pass**, which restarts at the round's first question.
 3. **Guess pass.** For each question the answer list is built: the real answer + every distinct bluff (case/whitespace-insensitive dedupe), shuffled once and stable, and lettered A, B, C… The answer text is shown only on the host screen; phones show the letters. Players vote for one letter (they can change it until the reveal) and may like any answers. When all players have guessed (or host forces it), the host reveals.
-4. **Reveal.** Host screen shows each answer with who bluffed it and who picked it, the correct one highlighted, points earned this turn. Then host advances.
+4. **Reveal.** The host screen shows the answers in steps that the host clicks through (Next / Back; the step lives on the host screen only, the server state stays `reveal`): first, together, every bluff that nobody picked or liked; then each other bluff on its own screen, fewest picks first, ties broken by fewest likes; the real answer last. Each shows who bluffed it, who picked it, its likes and the points it earned. The last step shows the turn's points and the host's "next".
 5. After the round's last reveal: round scoreboard. Then the next round or the final scoreboard.
 
 Scoring per turn (all multiplied by the round multiplier `m`):
@@ -124,7 +124,7 @@ Quizzes
 Games
 - `POST /games {quiz_id}` → `{code, host_token}`
 - `GET /games/{code}/host` (host) — full host view: players, status, who has bluffed/guessed, answers, reveal data, join URL. Also `?since=` (304 when the version is unchanged); connection dots change without a version bump, so the host client skips `since` every 4th poll.
-- `GET /games/{code}/me` (player) — what a phone needs right now: status, the question, my bluff/guess/likes, my score, rank. While guessing, `answers` holds `{id, position}` only (no text: phones show letters). At the reveal, `turn_result.bluffed_real_answer` says the turn was zeroed. Also `?since=`. Touches `last_seen_at` (at most every 5 s).
+- `GET /games/{code}/me` (player) — what a phone needs right now: status, the question, my bluff/guess/likes, my score, rank. While guessing, `answers` holds `{id, position}` only (no text: phones show letters). At the reveal it holds no answers and no turn result: phones never show right/wrong or the real answer, players watch the TV. Also `?since=`. Touches `last_seen_at` (at most every 5 s).
 - `POST /games/{code}/players {nickname, avatar}` → `{player, player_token}`
 - `GET /games/{code}/roster` (public) → nicknames + avatars, used by the reclaim list
 - `POST /games/{code}/players/{id}/reclaim` → `{player, player_token}`
@@ -176,9 +176,9 @@ legacy/      v1 Django + React, untouched
 
 ## 10. Screens (drives the design artifact)
 
-Host (landscape, TV): Home/pick quiz · Lobby (big QR + code + player chips) · Question (bluffing, with live "who's in" ticks) · Guessing (lettered answer cards) · Reveal (who picked what, who fooled whom, points; real answer first, then the most-picked bluffs) · Round scoreboard · Final podium.
+Host (landscape, TV): Home/pick quiz · Lobby (big QR + code + player chips) · Question (bluffing, with live "who's in" ticks) · Guessing (lettered answer cards) · Reveal (who picked what, who fooled whom, points; in steps: the bluffs nobody picked or liked together, then one bluff per screen from fewest to most picks and likes, the real answer last) · Round scoreboard · Final podium.
 Outside the lobby the host screen is exactly one screen high: when answers, reveal rows or scores do not fit, that area scrolls by hand (with a "More below" hint) and the buttons and counts stay pinned. Answer cards use 2–3 columns and a smaller font for long text, never below 24 px.
-Player (portrait, phone): Join (nickname + avatar) · Waiting/lobby · Bluff input (grows with the text) · Vote list (one row per letter: letter · Vote · ♥; no answer text) · Result of turn (+points) · Scoreboard · Reconnecting · Kicked.
+Player (portrait, phone): Join (nickname + avatar) · Waiting/lobby · Bluff input (grows with the text) · Vote list (one row per letter: letter · Vote · ♥; no answer text) · Reveal ("Look at the big screen": no right/wrong, no points, score hidden) · Scoreboard · Reconnecting · Kicked.
 Maker (any): quiz list · quiz editor (rounds and questions).
 
 ## 11. Acceptance criteria

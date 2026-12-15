@@ -76,10 +76,6 @@ textarea.input { padding: 14px 18px; resize: none; line-height: 1.2; }
   min-height: 100dvh; max-width: 480px; margin: 0 auto; padding: 28px 24px 28px;
   display: flex; flex-direction: column; gap: 20px;
 }
-.phone.result-good { color: var(--ink); }
-body:has(.result-good) { background: var(--mint); }
-.result-good .phone-top .pts { color: var(--ink); font-weight: 800; }
-.result-good .avatar { background: var(--ink); color: var(--mint); }
 .phone-top { display: flex; justify-content: space-between; align-items: center; font-size: 18px; font-weight: 700; }
 .phone-top .who { display: flex; align-items: center; gap: 10px; }
 .phone-top .pts { color: var(--yellow); }
@@ -99,7 +95,6 @@ body:has(.result-good) { background: var(--mint); }
 .swatch.coral { background: var(--coral); } .swatch.yellow { background: var(--yellow); }
 .swatch.mint { background: var(--mint); } .swatch.sky { background: var(--sky); } .swatch.lilac { background: var(--lilac); }
 .pick-row { display: flex; align-items: center; gap: 14px; background: var(--surface); color: var(--text); border: 0; border-radius: 18px; padding: 0 16px; min-height: 64px; font-size: 22px; font-weight: 700; text-align: left; cursor: pointer; width: 100%; }
-.big-points { font-family: var(--display); font-weight: 800; font-size: clamp(72px, 26vw, 112px); line-height: 0.95; letter-spacing: -0.04em; }
 .rank-card { background: var(--ink); color: var(--text); border-radius: 20px; padding: 18px 20px; display: flex; justify-content: space-between; align-items: center; }
 .rank-card strong { font-family: var(--display); font-size: 32px; color: var(--yellow); }
 .board-row { display: flex; align-items: center; gap: 14px; padding: 12px 0; font-size: 22px; font-weight: 700; }
@@ -134,6 +129,18 @@ body:has(.result-good) { background: var(--mint); }
 .reveal-row.correct .tag { color: var(--ink); }
 .reveal-row .pickers { display: flex; gap: 6px; }
 .reveal-row .pts { font-family: var(--display); font-weight: 800; font-size: 28px; min-width: 120px; text-align: right; }
+.reveal-stack { display: flex; flex-direction: column; gap: 12px; }
+.reveal-head { font-size: 32px; }
+.reveal-card { background: var(--surface); border-radius: 24px; padding: 32px 40px; display: flex; flex-direction: column; gap: 20px; }
+.reveal-card.correct { background: var(--mint); color: var(--ink); }
+.reveal-card .tag { font-size: 22px; font-weight: 800; color: var(--coral); letter-spacing: 0.04em; }
+.reveal-card.correct .tag { color: var(--ink); }
+.reveal-card .txt { font-family: var(--display); font-weight: 800; font-size: clamp(44px, 5.6vw, 76px); line-height: 1.05; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.reveal-card .who { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 22px; font-weight: 700; }
+.reveal-card .picker { display: inline-flex; align-items: center; gap: 10px; background: var(--surface-2); border-radius: 999px; padding: 4px 18px 4px 4px; }
+.reveal-card.correct .picker { background: rgba(23, 20, 43, 0.12); }
+.reveal-card .pts { font-family: var(--display); font-weight: 800; font-size: 34px; color: var(--coral); }
+.reveal-card.correct .pts { color: var(--ink); }
 .bars .bar-row { display: flex; align-items: center; gap: 20px; margin-bottom: 12px; }
 .bars .rk { width: 48px; font-family: var(--display); font-weight: 800; font-size: 36px; }
 .bars .nm { width: 170px; font-size: 28px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

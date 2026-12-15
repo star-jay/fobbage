@@ -128,20 +128,7 @@ def me_view(db: Session, game: Game, player: Player) -> dict:
     if turn and game.status == "guessing":
         # Phones show letters only; the answer text is read off the TV.
         out["answers"] = [{"id": str(a.id), "position": a.position} for a in turn.answers]
-    elif turn and game.status == "reveal":
-        out["answers"] = _reveal_rows(turn, game)
-        ts = next((t for t in turn.scores if t.player_id == player.id), None)
-        real_key = next((a.text_key for a in turn.answers if a.is_correct), None)
-        out["turn_result"] = {
-            "bluffed_real_answer": any(b.player_id == player.id and b.text_key == real_key for b in turn.bluffs),
-            "points": ts.points if ts else 0,
-            "from_guess": ts.from_guess if ts else 0,
-            "from_bluffs": ts.from_bluffs if ts else 0,
-            "was_correct": bool(
-                my_guess and any(a.id == my_guess and a.is_correct for a in turn.answers)
-            ),
-            "correct_answer": next((a.text for a in turn.answers if a.is_correct), None),
-        }
+    # At the reveal phones get no answers and no right/wrong: players watch the TV.
     if game.status in ("scoreboard", "finished"):
         out["scoreboard"] = board
     return out

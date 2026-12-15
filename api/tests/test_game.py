@@ -99,7 +99,7 @@ def test_full_game_scores(client):
     assert st["turn_points"][g.players["Ben"]["id"]] == 0
     assert st["turn_points"][g.players["Cy"]["id"]] == 0
     me = g.me("Ann")
-    assert me["turn_result"]["was_correct"] and me["turn_result"]["points"] == 1500
+    assert "turn_result" not in me and me["answers"] is None  # phones never show right/wrong
 
     g.host_do("next")  # guessing Q2
     for n in ("Ann", "Ben", "Cy"):
@@ -227,8 +227,6 @@ def test_bluffing_the_real_answer_scores_zero_for_the_turn(client):
     pts = g.state()["turn_points"]
     assert pts[g.players["Ann"]["id"]] == 0  # correct vote, but she typed the real answer as her bluff
     assert pts[g.players["Ben"]["id"]] == 1500
-    assert g.me("Ann")["turn_result"]["bluffed_real_answer"] is True
-    assert g.me("Ben")["turn_result"]["bluffed_real_answer"] is False
 
 
 def test_own_likes_never_count(client):
