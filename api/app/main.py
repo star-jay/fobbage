@@ -39,14 +39,15 @@ def create_app() -> FastAPI:
     app.include_router(quizzes.router, prefix="/api/v1")
     app.include_router(games.router, prefix="/api/v1")
 
-    @app.get("/healthz")
+    # HEAD too: uptime monitors (UptimeRobot) often send HEAD, which a GET-only route answers with 405.
+    @app.api_route("/healthz", methods=["GET", "HEAD"])
     def healthz():
         return {"ok": True}
 
     # For an uptime pinger: a real table read counts as database activity, so it
     # also keeps a free Supabase project from pausing. Render's health check uses
     # /healthz instead, so a database hiccup never restarts the service.
-    @app.get("/healthz/db")
+    @app.api_route("/healthz/db", methods=["GET", "HEAD"])
     def healthz_db(db: Session = Depends(dbmod.get_db)):
         db.scalar(select(func.count()).select_from(Quiz))
         return {"ok": True}
