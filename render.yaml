@@ -6,6 +6,9 @@ services:
     dockerfilePath: ./api/Dockerfile
     dockerContext: ./api
     plan: free
+    # Next to Supabase (eu-west-1). The default, oregon, adds a transatlantic round trip
+    # to every query. Render cannot change a service's region after creation.
+    region: frankfurt
     healthCheckPath: /healthz
     envVars:
       - key: DATABASE_URL
