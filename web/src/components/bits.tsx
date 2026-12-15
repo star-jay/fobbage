@@ -13,6 +13,8 @@ export function Avatar({ name, color }: { name: string; color: string }) {
 
 const LETTER_COLORS = ['var(--coral)', 'var(--yellow)', 'var(--mint)', 'var(--sky)', 'var(--lilac)']
 export const letterColor = (i: number) => LETTER_COLORS[i % LETTER_COLORS.length]
+/** A, B, ... Z, then Z2, Z3 for very big games. Same on the TV and the phones. */
+export const letter = (i: number) => (i < 26 ? String.fromCharCode(65 + i) : `Z${i - 24}`)
 
 export function QR({ value, label }: { value: string; label: string }) {
   const ref = useRef<HTMLCanvasElement>(null)

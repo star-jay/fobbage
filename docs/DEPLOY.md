@@ -17,7 +17,7 @@ Order matters: database, API, then web (the API needs the web URL for CORS and t
 
 Shortcut: leave `AUTO_CREATE_TABLES=true` for the first boot and the API creates the tables itself. Set it to `false` afterwards.
 
-If you change `api/app/models.py`, regenerate the SQL: `cd api && uv run python scripts_gen_sql.py > ../supabase/migrations/0001_init.sql` (or add a new numbered migration by hand for an existing database).
+If you change `api/app/models.py`, regenerate the SQL: `cd api && uv run python scripts_gen_sql.py > ../supabase/migrations/0001_init.sql` (or add a new numbered migration by hand for an existing database). A new database runs every file in `supabase/migrations/` in order (`0001_init.sql`, then `0002_answers_400.sql`, …).
 
 ## 2. API
 Environment variables (see `api/.env.example`):

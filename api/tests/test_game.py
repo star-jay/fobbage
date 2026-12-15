@@ -46,7 +46,14 @@ class Game:
         return r
 
     def answer_id(self, nick, text):
-        return next(a["id"] for a in self.me(nick)["answers"] if a["text"].lower() == text.lower())
+        # Phones get letters only, so look the text up on the host view.
+        return next(a["id"] for a in self.state()["answers"] if a["text"].lower() == text.lower())
+
+    def like(self, nick, text):
+        r = self.c.put(
+            f"{API}/games/{self.code}/likes/{self.answer_id(nick, text)}", headers=auth(self.players[nick]["token"])
+        )
+        assert r.status_code == 200, r.text
 
     def guess(self, nick, text):
         r = self.c.put(
@@ -148,8 +155,8 @@ def test_rules_guard_rails(client):
     g.host_do("start", expect=409)  # not enough players
     g.join("Ben")
     g.host_do("start")
-    g.bluff("Ann", "unicorn", expect=409)  # equals the real answer
-    g.bluff("Ann", "x" * 81, expect=422)
+    g.bluff("Ann", "x" * 400)
+    g.bluff("Ann", "x" * 401, expect=422)
     # stale host click
     r = client.post(f"{API}/games/{g.code}/next", json={"expected_step": 0}, headers=auth(g.host))
     assert r.status_code == 409 and r.json()["error"]["code"] == "stale_version"
@@ -197,3 +204,67 @@ def test_cors_preflight(client):
     )
     assert r.status_code == 200
     assert r.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+
+def test_bluffing_the_real_answer_scores_zero_for_the_turn(client):
+    g = Game(client)
+    for n in ("Ann", "Ben", "Cy"):
+        g.join(n)
+    g.host_do("start")
+    g.bluff("Ann", " UNICORN ")  # accepted: no bluff_is_answer any more
+    g.bluff("Ben", "Horse")
+    g.bluff("Cy", "Pony")
+    g.host_do("next")
+    for n in ("Ann", "Ben", "Cy"):
+        g.bluff(n, f"{n} idea")
+    g.host_do("next")  # guessing Q1
+    st = g.state()
+    assert sorted(a["text"].lower() for a in st["answers"]) == ["horse", "pony", "unicorn"]  # merged into the real one
+    g.guess("Ann", "unicorn")
+    g.guess("Ben", "unicorn")
+    g.guess("Cy", "horse")
+    g.host_do("reveal")
+    pts = g.state()["turn_points"]
+    assert pts[g.players["Ann"]["id"]] == 0  # correct vote, but she typed the real answer as her bluff
+    assert pts[g.players["Ben"]["id"]] == 1500
+    assert g.me("Ann")["turn_result"]["bluffed_real_answer"] is True
+    assert g.me("Ben")["turn_result"]["bluffed_real_answer"] is False
+
+
+def test_own_likes_never_count(client):
+    g = Game(client)
+    for n in ("Ann", "Ben"):
+        g.join(n)
+    g.host_do("start")
+    g.bluff("Ann", "Cow")
+    g.bluff("Ben", "Deer")
+    g.host_do("next")
+    for n in ("Ann", "Ben"):
+        g.bluff(n, f"{n} idea")
+    g.host_do("next")
+    g.like("Ann", "cow")  # her own
+    g.like("Ben", "cow")
+    g.like("Ann", "unicorn")  # the real answer belongs to nobody
+    g.host_do("reveal")
+    rows = {a["text"].lower(): a for a in g.state()["answers"]}
+    assert rows["cow"]["likes"] == 1
+    board = {r["nickname"]: r for r in client.get(f"{API}/games/{g.code}/scoreboard").json()["scoreboard"]}
+    assert board["Ann"]["likes"] == 1 and board["Ben"]["likes"] == 0
+
+
+def test_phone_gets_letters_not_text_and_host_poll_short_circuits(client):
+    g = Game(client)
+    for n in ("Ann", "Ben"):
+        g.join(n)
+    g.host_do("start")
+    g.bluff("Ann", "y" * 400)
+    g.bluff("Ben", "Deer")
+    g.host_do("next")
+    for n in ("Ann", "Ben"):
+        g.bluff(n, f"{n} idea")
+    g.host_do("next")
+    answers = g.me("Ann")["answers"]
+    assert [a["position"] for a in answers] == [0, 1, 2] and all("text" not in a for a in answers)
+    v = g.state()["version"]
+    r = client.get(f"{API}/games/{g.code}/host?since={v}", headers=auth(g.host))
+    assert r.status_code == 304

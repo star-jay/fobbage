@@ -121,8 +121,9 @@ body:has(.result-good) { background: var(--mint); }
 .panel { background: var(--surface); border-radius: 24px; padding: 20px 28px; display: flex; flex-direction: column; gap: 16px; }
 .panel-row { display: flex; gap: 24px; align-items: center; flex-wrap: wrap; }
 .chips { display: flex; gap: 12px; flex-wrap: wrap; flex-grow: 1; }
-.answer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; flex-grow: 1; }
-.answer-card { background: var(--surface); border-radius: 20px; padding: 20px 28px; display: flex; align-items: center; gap: 20px; font-size: clamp(24px, 2.6vw, 34px); font-weight: 700; min-height: 96px; }
+.answer-grid { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: 16px; }
+.answer-card { background: var(--surface); border-radius: 20px; padding: 20px 28px; display: flex; align-items: flex-start; gap: 20px; font-size: var(--answer-size, 34px); line-height: 1.25; font-weight: 700; min-height: 96px; overflow-wrap: anywhere; }
+.answer-card .letter { flex: none; }
 .letter { width: 48px; height: 48px; border-radius: 14px; color: var(--ink); display: inline-flex; align-items: center; justify-content: center; font-family: var(--display); font-weight: 800; font-size: 26px; flex-shrink: 0; }
 .progress { flex-grow: 1; height: 16px; border-radius: 999px; background: var(--surface-2); overflow: hidden; min-width: 120px; }
 .progress > div { height: 100%; background: var(--mint); transition: width 0.3s; }
@@ -156,3 +157,26 @@ body:has(.result-good) { background: var(--mint); }
   .host { padding: 24px 20px; }
   .reveal-row .pts { text-align: left; }
 }
+
+/* Host screen outside the lobby: exactly one screen high. Long content scrolls inside a
+   ScrollArea, so the host's buttons and counts stay visible. */
+.host.fixed { height: 100dvh; min-height: 0; overflow: hidden; }
+.host.fixed > * { flex-shrink: 0; }
+.host.fixed > .scroll-wrap { flex: 1 1 auto; flex-shrink: 1; min-height: 0; }
+.scroll-wrap { position: relative; display: flex; flex-direction: column; }
+.scroll-area { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.scroll-area > div { min-height: 100%; }
+.more-below { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); border: 0; cursor: pointer; padding: 10px 22px; border-radius: 999px; background: var(--yellow); color: var(--ink); font: inherit; font-size: 20px; font-weight: 800; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); }
+.btn.pressed { transform: translateY(2px); filter: brightness(0.9); }
+.btn.pressed::after { content: '…'; }
+.reveal-row .txt { overflow-wrap: anywhere; }
+
+/* Phone: one row per answer letter while guessing (the text is on the TV). */
+.vote-list { display: flex; flex-direction: column; gap: 10px; }
+.vote-row { display: flex; align-items: center; gap: 10px; }
+.vote-row .letter { flex: none; }
+.vote-btn { flex: 1; min-height: 56px; border: 0; cursor: pointer; border-radius: 16px; background: var(--surface-2); color: inherit; font: inherit; font-size: 20px; font-weight: 800; }
+.vote-row.voted .vote-btn { background: var(--yellow); color: var(--ink); }
+.vote-row .like-btn { width: 64px; min-height: 56px; font-size: 26px; }
+.grow-box { resize: none; overflow: hidden; min-height: 96px; }
+.btn.done, .btn.done:disabled { background: var(--mint); color: var(--ink); opacity: 1; cursor: default; }

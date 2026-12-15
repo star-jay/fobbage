@@ -59,7 +59,7 @@ class Question(Base):
     round: Mapped[int] = mapped_column(Integer, default=1)
     position: Mapped[int] = mapped_column(Integer, default=0)
     text: Mapped[str] = mapped_column(String(300))
-    correct_answer: Mapped[str] = mapped_column(String(120))
+    correct_answer: Mapped[str] = mapped_column(String(400))
     image_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = _created()
 
@@ -124,7 +124,7 @@ class Bluff(Base):
     turn_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("turns.id", ondelete="CASCADE"), index=True)
     player_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("players.id", ondelete="CASCADE"))
     text: Mapped[str] = mapped_column(Text)
-    text_key: Mapped[str] = mapped_column(String(120))
+    text_key: Mapped[str] = mapped_column(String(400))
     created_at: Mapped[datetime] = _created()
 
 
@@ -133,7 +133,7 @@ class Answer(Base):
     id: Mapped[uuid.UUID] = _id()
     turn_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("turns.id", ondelete="CASCADE"), index=True)
     text: Mapped[str] = mapped_column(Text)
-    text_key: Mapped[str] = mapped_column(String(120))
+    text_key: Mapped[str] = mapped_column(String(400))
     is_correct: Mapped[bool] = mapped_column(Boolean, default=False)
     position: Mapped[int] = mapped_column(Integer, default=0)
 

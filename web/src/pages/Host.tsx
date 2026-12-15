@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useParams } from 'react-router-dom'
 import { api, ApiError } from '../lib/api'
 import { usePoll } from '../lib/usePoll'
 import { store } from '../lib/storage'
-import type { HostView, ScoreRow } from '../lib/types'
-import { Avatar, ErrorBox, QR, Waking, Wordmark, letterColor, AVATARS } from '../components/bits'
+import type { AnswerRow, HostView, ScoreRow } from '../lib/types'
+import { Avatar, ErrorBox, QR, Waking, Wordmark, letter, letterColor, AVATARS } from '../components/bits'
 
 function Top({ v }: { v: HostView }) {
   return (
@@ -38,33 +38,95 @@ function Bars({ rows }: { rows: ScoreRow[] }) {
   )
 }
 
+/**
+ * The TV never scrolls as a whole: this area scrolls by hand when its content does not fit,
+ * shows a "More below" hint while there is more, and leaves the host's buttons pinned below it.
+ */
+function ScrollArea({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [more, setMore] = useState(false)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const check = () => setMore(el.scrollHeight - el.scrollTop - el.clientHeight > 8)
+    check()
+    el.addEventListener('scroll', check, { passive: true })
+    const ro = new ResizeObserver(check)
+    ro.observe(el)
+    if (el.firstElementChild) ro.observe(el.firstElementChild)
+    return () => {
+      el.removeEventListener('scroll', check)
+      ro.disconnect()
+    }
+  }, [])
+  return (
+    <div className="scroll-wrap">
+      <div className="scroll-area" ref={ref}><div>{children}</div></div>
+      {more && (
+        <button className="more-below" onClick={() => ref.current?.scrollBy({ top: ref.current.clientHeight * 0.8, behavior: 'smooth' })}>
+          More below &darr;
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** Fewer, bigger cards for a few short answers; more columns and a smaller (never tiny) font as text grows. */
+function gridStyle(answers: AnswerRow[]) {
+  const total = answers.reduce((n, a) => n + (a.text?.length ?? 0), 0)
+  const longest = Math.max(0, ...answers.map((a) => a.text?.length ?? 0))
+  const cols = answers.length <= 4 || longest > 160 ? 2 : 3
+  const size = total < 400 ? 34 : total < 1500 ? 28 : 24
+  return { '--cols': cols, '--answer-size': `${size}px` } as CSSProperties
+}
+
+/** Bluffing: a long question gets a smaller font so the "who's in" panel stays on screen. */
+const questionSize = (text = '') => (text.length > 200 ? 'clamp(32px,3.6vw,48px)' : text.length > 100 ? 'clamp(36px,4.6vw,64px)' : undefined)
+
 export function HostGame() {
   const { code = '' } = useParams()
   const token = store.hostToken(code)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const { data: v, error: pollErr, offline, setData } = usePoll<HostView>(() => api.hostState(code, token ?? ''), 1500, !!token)
+  const polls = useRef(0)
+  const { data: v, error: pollErr, offline, setData, refresh } = usePoll<HostView>(
+    (prev) => {
+      // A 304 when nothing changed; every 4th poll is a full read for the connection dots.
+      polls.current += 1
+      return api.hostState(code, token ?? '', prev && polls.current % 4 !== 0 ? prev.version : undefined)
+    },
+    1500,
+    !!token,
+  )
 
   if (!token) return <main className="page"><Wordmark /><h1>Not your game</h1><p className="muted">This browser is not the host of {code.toUpperCase()}.</p></main>
   if (pollErr && !v) return <main className="page"><Wordmark /><ErrorBox message={pollErr.message} /></main>
   if (!v) return <main className="page"><Waking offline={offline} /><p className="muted">Loading&hellip;</p></main>
 
   const act = async (action: 'start' | 'next' | 'reveal' | 'end') => {
-    setBusy(true)
+    if (busy) return
+    setBusy(action)
     setError(null)
     try {
       setData(await api.hostAction(code, token, action, v.step))
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Cannot reach the server')
+      if (e instanceof ApiError && e.code === 'stale_version') refresh()
+      else setError(e instanceof ApiError ? e.message : 'Cannot reach the server')
     } finally {
-      setBusy(false)
+      setBusy(null)
     }
   }
 
   const kick = (id: string) => api.kick(code, token, id).catch(() => undefined)
+  /** Host buttons look pressed at once and cannot be clicked twice; the screen changes when the server answers. */
+  const actBtn = (action: 'start' | 'next' | 'reveal', label: string, extra = false) => (
+    <button className={`btn ${extra ? '' : 'small'} ${busy === action ? 'pressed' : ''}`} disabled={!!busy} aria-busy={busy === action} onClick={() => act(action)}>
+      {label}
+    </button>
+  )
 
   return (
-    <main className="host">
+    <main className={`host ${v.status === 'lobby' ? '' : 'fixed'}`}>
       <Waking offline={offline} />
       <Top v={v} />
       <ErrorBox message={error} />
@@ -93,7 +155,7 @@ export function HostGame() {
                   </span>
                 ))}
               </div>
-              <button className="btn" disabled={busy || v.players.length < 2} onClick={() => act('start')}>Start game</button>
+              {v.players.length < 2 ? <button className="btn" disabled>Start game</button> : actBtn('start', 'Start game', true)}
             </div>
             {v.players.length < 2 && <p className="muted">Need at least 2 players.</p>}
           </div>
@@ -102,10 +164,12 @@ export function HostGame() {
 
       {v.status === 'bluffing' && (
         <>
-          <div style={{ flexGrow: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 20 }}>
-            <div className="eyebrow" style={{ fontSize: 24 }}>Make up a believable answer</div>
-            <h1 className="host-title">{v.question?.text}</h1>
-          </div>
+          <ScrollArea key={`b${v.step}`}>
+            <div style={{ minHeight: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 20 }}>
+              <div className="eyebrow" style={{ fontSize: 24 }}>Make up a believable answer</div>
+              <h1 className="host-title" style={{ fontSize: questionSize(v.question?.text) }}>{v.question?.text}</h1>
+            </div>
+          </ScrollArea>
           <div className="panel">
             <div className="panel-row"><strong style={{ fontSize: 22 }}>{v.bluffed_count} of {v.player_count} have bluffed</strong></div>
             <div className="panel-row">
@@ -114,7 +178,7 @@ export function HostGame() {
                   <span className={`chip ${p.has_bluffed ? 'done' : ''}`} key={p.id}><Avatar name={p.nickname} color={p.avatar} />{p.nickname} &middot; {p.has_bluffed ? 'in' : 'thinking'}</span>
                 ))}
               </div>
-              <button className="btn small" disabled={busy} onClick={() => act('next')}>{v.turn_index + 1 < v.turn_count ? 'Next question' : 'Start guessing'}</button>
+              {actBtn('next', v.turn_index + 1 < v.turn_count ? 'Next question' : 'Start guessing')}
             </div>
           </div>
         </>
@@ -123,15 +187,17 @@ export function HostGame() {
       {v.status === 'guessing' && (
         <>
           <h1 className="host-title" style={{ fontSize: 'clamp(32px,4vw,52px)' }}>{v.question?.text}</h1>
-          <div className="answer-grid">
-            {v.answers?.map((a, i) => (
-              <div className="answer-card" key={a.id}><span className="letter" style={{ background: letterColor(i) }}>{String.fromCharCode(65 + i)}</span>{a.text}</div>
-            ))}
-          </div>
+          <ScrollArea key={`g${v.step}`}>
+            <div className="answer-grid" style={gridStyle(v.answers ?? [])}>
+              {v.answers?.map((a, i) => (
+                <div className="answer-card" key={a.id}><span className="letter" style={{ background: letterColor(i) }}>{letter(i)}</span><span>{a.text}</span></div>
+              ))}
+            </div>
+          </ScrollArea>
           <div className="row">
             <div className="progress"><div style={{ width: `${(v.guessed_count / Math.max(1, v.player_count)) * 100}%` }} /></div>
             <strong style={{ fontSize: 22 }}>{v.guessed_count} of {v.player_count} guessed</strong>
-            <button className="btn small" disabled={busy} onClick={() => act('reveal')}>Reveal</button>
+            {actBtn('reveal', 'Reveal')}
           </div>
         </>
       )}
@@ -139,8 +205,12 @@ export function HostGame() {
       {v.status === 'reveal' && (
         <>
           <h1 className="host-title" style={{ fontSize: 'clamp(30px,3.6vw,44px)' }}>{v.question?.text}</h1>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, flexGrow: 1 }}>
-            {[...(v.answers ?? [])].sort((a, b) => Number(b.is_correct) - Number(a.is_correct)).map((a) => {
+          <ScrollArea key={`r${v.step}`}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {/* The real answer first, then the bluffs that fooled the most people. */}
+            {[...(v.answers ?? [])]
+              .sort((a, b) => Number(b.is_correct) - Number(a.is_correct) || (b.picked_by?.length ?? 0) - (a.picked_by?.length ?? 0) || a.position - b.position)
+              .map((a) => {
               const byName = (n: string) => v.players.find((p) => p.nickname === n)
               const pts = (a: NonNullable<HostView['answers']>[number]) => {
                 const picked = a.picked_by ?? []
@@ -166,11 +236,12 @@ export function HostGame() {
               )
             })}
           </div>
+          </ScrollArea>
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <div className="muted" style={{ fontSize: 20 }}>
               {v.players.filter((p) => v.turn_points?.[p.id]).map((p) => `${p.nickname} +${v.turn_points?.[p.id]}`).join(' · ') || 'No points this time'}
             </div>
-            <button className="btn small" disabled={busy} onClick={() => act('next')}>{v.turn_index + 1 < v.turn_count ? 'Next question' : 'Scoreboard'}</button>
+            {actBtn('next', v.turn_index + 1 < v.turn_count ? 'Next question' : 'Scoreboard')}
           </div>
         </>
       )}
@@ -178,11 +249,11 @@ export function HostGame() {
       {(v.status === 'scoreboard' || v.status === 'finished') && (
         <>
           <h1 style={{ fontSize: 'clamp(48px,7vw,72px)' }}>{v.status === 'finished' ? 'Final scores' : `End of round ${v.round}`}</h1>
-          <div style={{ flexGrow: 1 }}><Bars rows={v.scoreboard ?? []} /></div>
+          <ScrollArea key={`s${v.step}`}><Bars rows={v.scoreboard ?? []} /></ScrollArea>
           {v.status === 'scoreboard' && (
             <div className="row" style={{ justifyContent: 'space-between' }}>
               <span className="muted" style={{ fontSize: 20 }}>{v.has_next_round ? `Round ${v.round + 1} multiplies every point by ${v.round + 1}.` : 'That was the last round.'}</span>
-              <button className="btn small" disabled={busy} onClick={() => act('next')}>{v.has_next_round ? `Start round ${v.round + 1}` : 'Final scores'}</button>
+              {actBtn('next', v.has_next_round ? `Start round ${v.round + 1}` : 'Final scores')}
             </div>
           )}
           {v.status === 'finished' && <a className="btn small" style={{ alignSelf: 'flex-start' }} href="/host">Play again</a>}

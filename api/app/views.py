@@ -48,9 +48,15 @@ def _connected(p: Player) -> bool:
 
 def _reveal_rows(turn: Turn, game: Game) -> list[dict]:
     nick = {p.id: p.nickname for p in game.players}
+    # Liking your own answer is allowed but never counts (same rule as the scoreboard tie-break).
+    owner_ids: dict = {}
+    for a in turn.answers:
+        if not a.is_correct:
+            owner_ids[a.id] = {b.player_id for b in turn.bluffs if b.text_key == a.text_key}
     likes: dict = {}
     for like in turn.likes:
-        likes[like.answer_id] = likes.get(like.answer_id, 0) + 1
+        if like.player_id not in owner_ids.get(like.answer_id, set()):
+            likes[like.answer_id] = likes.get(like.answer_id, 0) + 1
     pickers: dict = {}
     for g in turn.guesses:
         pickers.setdefault(g.answer_id, []).append(nick.get(g.player_id, "?"))
@@ -120,11 +126,14 @@ def me_view(db: Session, game: Game, player: Player) -> dict:
     out["my_likes"] = [str(l.answer_id) for l in turn.likes if l.player_id == player.id] if turn else []
     out["answers"] = None
     if turn and game.status == "guessing":
-        out["answers"] = [{"id": str(a.id), "text": a.text} for a in turn.answers]
+        # Phones show letters only; the answer text is read off the TV.
+        out["answers"] = [{"id": str(a.id), "position": a.position} for a in turn.answers]
     elif turn and game.status == "reveal":
         out["answers"] = _reveal_rows(turn, game)
         ts = next((t for t in turn.scores if t.player_id == player.id), None)
+        real_key = next((a.text_key for a in turn.answers if a.is_correct), None)
         out["turn_result"] = {
+            "bluffed_real_answer": any(b.player_id == player.id and b.text_key == real_key for b in turn.bluffs),
             "points": ts.points if ts else 0,
             "from_guess": ts.from_guess if ts else 0,
             "from_bluffs": ts.from_bluffs if ts else 0,

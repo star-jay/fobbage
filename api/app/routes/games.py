@@ -11,7 +11,7 @@ from app.config import get_settings
 from app.db import get_db
 from app.deps import get_game, host_game, player_in_game
 from app.errors import ApiError, not_found
-from app.models import Game, Player, Quiz, utcnow
+from app.models import Game, Player, Quiz, aware, utcnow
 from app.schemas import BluffIn, GameIn, GuessIn, HostAction, JoinIn
 from app.security import hash_token, new_code, new_token
 
@@ -55,7 +55,14 @@ def create_game(data: GameIn, db: Session = Depends(get_db, scope="function")):
 
 
 @router.get("/{code}/host")
-def host_state(game: Game = Depends(host_game), db: Session = Depends(get_db, scope="function")):
+def host_state(
+    since: int | None = None,
+    game: Game = Depends(host_game),
+    db: Session = Depends(get_db, scope="function"),
+):
+    # Connection dots change without a version bump, so the host client skips `since` every few polls.
+    if since is not None and since == game.version:
+        return Response(status_code=304)
     return views.host_view(db, game)
 
 
@@ -129,7 +136,10 @@ def me(
     db: Session = Depends(get_db, scope="function"),
 ):
     game, player = ctx
-    player.last_seen_at = utcnow()
+    # Write last_seen at most every few seconds, not on every 2 s poll of every phone.
+    now = utcnow()
+    if now - aware(player.last_seen_at) > timedelta(seconds=5):
+        player.last_seen_at = now
     if since is not None and since == game.version:
         return Response(status_code=304)
     return views.me_view(db, game, player)

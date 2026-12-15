@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { api, ApiError } from '../lib/api'
 import { usePoll } from '../lib/usePoll'
+import { useSender } from '../lib/useSender'
 import { store, type StoredPlayer } from '../lib/storage'
 import type { MeView, Roster } from '../lib/types'
-import { AVATARS, Avatar, ErrorBox, Waking, Wordmark } from '../components/bits'
+import { AVATARS, Avatar, ErrorBox, Waking, Wordmark, letter, letterColor } from '../components/bits'
 
 function Join({ code, onJoined }: { code: string; onJoined: (p: StoredPlayer) => void }) {
   const [nick, setNick] = useState(store.lastNickname() ?? '')
@@ -111,12 +112,16 @@ function Join({ code, onJoined }: { code: string; onJoined: (p: StoredPlayer) =>
   )
 }
 
+const ANSWER_MAX = 400
+
 function Game({ code, me, onLost }: { code: string; me: StoredPlayer; onLost: () => void }) {
   const { data: v, error, offline, refresh } = usePoll<MeView>((prev) => api.me(code, me.token, prev?.version), 2000)
   const [text, setText] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
-  const [pick, setPick] = useState<string | null>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
   const turnId = v?.question?.id
+  const scope = `${v?.status}:${turnId}`
+  const sender = useSender(scope, refresh, setMsg)
 
   useEffect(() => {
     if (error && (error.status === 401 || error.status === 403)) {
@@ -127,24 +132,31 @@ function Game({ code, me, onLost }: { code: string; me: StoredPlayer; onLost: ()
 
   useEffect(() => {
     setText(v?.my_bluff ?? '')
-    setPick(null)
     setMsg(null)
-    // reset the draft when the question changes
+    // reset the draft when the question or phase changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [turnId])
+  }, [scope])
+
+  // The bluff box grows with its text. Measured again once the web font is in (it changes the wrapping).
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    const fit = () => {
+      el.style.height = 'auto'
+      el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`
+    }
+    fit()
+    let alive = true
+    document.fonts?.ready.then(() => alive && fit())
+    window.addEventListener('resize', fit)
+    return () => {
+      alive = false
+      window.removeEventListener('resize', fit)
+    }
+  }, [text, v?.status])
 
   if (error?.status === 403) return <main className="phone"><Wordmark /><h1 className="phone-h1">You were removed from this game.</h1></main>
   if (!v) return <main className="phone"><Waking offline={offline} /><p className="muted">Loading&hellip;</p></main>
-
-  const run = async (fn: () => Promise<unknown>) => {
-    setMsg(null)
-    try {
-      await fn()
-      await refresh()
-    } catch (e) {
-      setMsg(e instanceof ApiError ? e.message : 'Cannot reach the server')
-    }
-  }
 
   const top = (
     <div className="phone-top">
@@ -156,19 +168,28 @@ function Game({ code, me, onLost }: { code: string; me: StoredPlayer; onLost: ()
   if (v.status === 'reveal' && v.turn_result) {
     const r = v.turn_result
     const good = r.points > 0
+    const label = r.bluffed_real_answer ? 'You typed the real answer' : r.was_correct ? 'Correct' : good ? 'You fooled them' : 'Not this time'
     return (
       <main className={`phone ${good ? 'result-good' : ''}`} style={good ? undefined : { background: 'var(--surface)' }}>
         {top}
         <div className="grow" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 12 }}>
-          <div className="eyebrow" style={{ color: good ? 'var(--ink)' : 'var(--coral)' }}>{r.was_correct ? 'Correct' : good ? 'You fooled them' : 'Not this time'}</div>
+          <div className="eyebrow" style={{ color: good ? 'var(--ink)' : 'var(--coral)' }}>{label}</div>
           <div className="big-points">{good ? `+${r.points}` : '0'}</div>
-          <p style={{ fontSize: 22, lineHeight: 1.35 }}>The real answer was <b>{r.correct_answer}</b>.{r.from_bluffs > 0 && ` Your bluff earned ${r.from_bluffs}.`}</p>
+          <p style={{ fontSize: 22, lineHeight: 1.35 }}>
+            The real answer was <b>{r.correct_answer}</b>.
+            {r.bluffed_real_answer ? ' Your bluff was the real answer, so no points this turn.' : r.from_bluffs > 0 && ` Your bluff earned ${r.from_bluffs}.`}
+          </p>
         </div>
         <div className="rank-card"><span>Your rank</span><strong>{v.me.rank}{ordinal(v.me.rank)} of {v.player_count}</strong></div>
         <p style={{ textAlign: 'center', fontWeight: 700 }}>Waiting for the host&hellip;</p>
       </main>
     )
   }
+
+  const lockedBluff = sender.get<string | null>('bluff', v.my_bluff)
+  const myVote = sender.get<string | null>('vote', v.my_guess)
+  const draft = text.trim()
+  const isLocked = !!lockedBluff && draft === lockedBluff.trim()
 
   return (
     <main className="phone">
@@ -188,46 +209,53 @@ function Game({ code, me, onLost }: { code: string; me: StoredPlayer; onLost: ()
           <h1 className="phone-h1">{v.question.text}</h1>
           <div className="field">
             <label htmlFor="bluff">Your fake answer</label>
-            <textarea id="bluff" className="input" rows={3} maxLength={80} value={text} onChange={(e) => setText(e.target.value)} />
-            <div className="row muted" style={{ justifyContent: 'space-between', fontSize: 15 }}><span>Make it believable. Do not type the real one.</span><span>{text.length}/80</span></div>
+            <textarea id="bluff" ref={box} className="input grow-box" rows={2} maxLength={ANSWER_MAX} value={text} onChange={(e) => setText(e.target.value)} />
+            <div className="muted" style={{ fontSize: 15 }}>Make it believable.</div>
           </div>
           <ErrorBox message={msg} />
           <div className="grow" />
-          <button className="btn block" disabled={!text.trim() || text.trim() === v.my_bluff} onClick={() => run(() => api.bluff(code, me.token, text))}>
-            {v.my_bluff ? 'Update bluff' : 'Lock in bluff'}
+          <button
+            className={`btn block ${isLocked ? 'done' : ''}`}
+            disabled={!draft || isLocked}
+            onClick={() => { setMsg(null); sender.send('bluff', draft, (t) => api.bluff(code, me.token, t)) }}
+          >
+            {!lockedBluff ? 'Lock in bluff' : isLocked ? 'Locked in ✓' : 'Update bluff'}
           </button>
-          <p className="muted" style={{ textAlign: 'center' }}>{v.my_bluff ? `Locked in: "${v.my_bluff}". You can change it until the host moves on.` : 'You can change it until the host moves on'}</p>
+          <p className="muted" style={{ textAlign: 'center' }}>You can change it until the host moves on</p>
         </>
       )}
 
       {v.status === 'guessing' && v.answers && (
         <>
-          <h1 className="phone-h1" style={{ fontSize: 30 }}>{v.question?.text}</h1>
-          <div className="eyebrow">{v.my_guess ? 'Locked in. You can still change it.' : 'Which one is real?'}</div>
+          <h1 className="phone-h1" style={{ fontSize: 28 }}>{v.question?.text}</h1>
+          <div className="eyebrow">{myVote ? 'Voted. You can still change it.' : 'Which one is real? Read the big screen.'}</div>
           <ErrorBox message={msg} />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {v.answers.map((a) => {
-              const liked = v.my_likes.includes(a.id)
-              const chosen = (pick ?? v.my_guess) === a.id
+          <div className="vote-list">
+            {v.answers.map((a, i) => {
+              const liked = sender.get<boolean>(`like:${a.id}`, v.my_likes.includes(a.id))
+              const voted = myVote === a.id
               return (
-                <div className="answer-row" key={a.id}>
-                  <button className={`answer-btn ${chosen ? 'picked' : ''}`} aria-pressed={chosen} onClick={() => setPick(a.id)}>{a.text}</button>
-                  <button className={`like-btn ${liked ? 'on' : ''}`} aria-pressed={liked} aria-label={`Like ${a.text}`} onClick={() => run(() => api.like(code, me.token, a.id, !liked))}>{liked ? 'Liked' : 'Like'}</button>
+                <div className={`vote-row ${voted ? 'voted' : ''}`} key={a.id}>
+                  <span className="letter" style={{ background: letterColor(i) }}>{letter(i)}</span>
+                  <button
+                    className="vote-btn"
+                    aria-pressed={voted}
+                    onClick={() => { setMsg(null); sender.send('vote', a.id, (id) => api.guess(code, me.token, id)) }}
+                  >
+                    {voted ? 'Voted ✓' : 'Vote'}
+                  </button>
+                  <button
+                    className={`like-btn ${liked ? 'on' : ''}`}
+                    aria-pressed={liked}
+                    aria-label={`Like answer ${letter(i)}`}
+                    onClick={() => { setMsg(null); sender.send(`like:${a.id}`, !liked, (on) => api.like(code, me.token, a.id, on)) }}
+                  >
+                    {liked ? '♥' : '♡'}
+                  </button>
                 </div>
               )
             })}
           </div>
-          <div className="grow" />
-          {(() => {
-            const chosen = pick ?? v.my_guess
-            const text = v.answers.find((a) => a.id === chosen)?.text
-            const locked = !!chosen && chosen === v.my_guess
-            return (
-              <button className="btn block" disabled={!chosen || locked} onClick={() => run(async () => { await api.guess(code, me.token, chosen!); setPick(null) })}>
-                {!chosen ? 'Pick an answer' : locked ? `Locked in: ${text}` : `Lock in: ${text}`}
-              </button>
-            )
-          })()}
         </>
       )}
 
@@ -245,7 +273,6 @@ function Game({ code, me, onLost }: { code: string; me: StoredPlayer; onLost: ()
           </div>
         </>
       )}
-      {(v.status === 'bluffing' || v.status === 'guessing') && v.my_bluff === null && v.status === 'guessing' && null}
     </main>
   )
 }

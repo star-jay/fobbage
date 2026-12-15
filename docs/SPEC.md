@@ -56,19 +56,20 @@ Join codes: 4 letters from an unambiguous alphabet (no I, O, 0, 1), unique among
 A quiz has 1..N rounds; each question has a `round` (1-based). Round `r` has multiplier `r`.
 
 Per round:
-1. **Bluff pass.** For each question in order, players see the question and type a bluff (max 80 chars). When all connected players have bluffed, or the host forces it, the host moves to the next question.
+1. **Bluff pass.** For each question in order, players see the question and type a bluff (max 400 chars; the box just stops there, no counter). A bluff equal to the real answer is accepted. When all connected players have bluffed, or the host forces it, the host moves to the next question.
 2. After the last question of the round, host starts the **guess pass**, which restarts at the round's first question.
-3. **Guess pass.** For each question the answer list is built: the real answer + every distinct bluff (case/whitespace-insensitive dedupe), shuffled once and stable. Players pick one answer and may like any answers. When all players have guessed (or host forces it), the host reveals.
+3. **Guess pass.** For each question the answer list is built: the real answer + every distinct bluff (case/whitespace-insensitive dedupe), shuffled once and stable, and lettered A, B, C… The answer text is shown only on the host screen; phones show the letters. Players vote for one letter (they can change it until the reveal) and may like any answers. When all players have guessed (or host forces it), the host reveals.
 4. **Reveal.** Host screen shows each answer with who bluffed it and who picked it, the correct one highlighted, points earned this turn. Then host advances.
 5. After the round's last reveal: round scoreboard. Then the next round or the final scoreboard.
 
 Scoring per turn (all multiplied by the round multiplier `m`):
 - Guess the real answer: `+1000·m`.
 - For each other player who picks your bluff: `+500·m`, divided by the number of players who submitted the same bluff text.
-- Picking your own bluff: you get 0 from that bluff, even if others picked it too (as in v1); it counts as a wrong guess.
+- Picking your own bluff: you get 0 from that bluff, even if others picked it too (as in v1); it counts as a wrong guess. Phones do not mark or block your own bluff.
+- Your bluff equals the real answer (it merges into it): 0 for the whole turn, even if you vote for the real answer (as in v1).
 - No bluff or no guess: 0.
 
-Tie-break on the scoreboard: more likes received, then earlier join.
+Tie-break on the scoreboard: more likes received, then earlier join. Liking your own answer is allowed but never counts, neither for the tie-break nor in the like count on the reveal. Likes on the real answer count for nobody.
 
 ## 5. State machine
 
@@ -122,8 +123,8 @@ Quizzes
 
 Games
 - `POST /games {quiz_id}` → `{code, host_token}`
-- `GET /games/{code}/host` (host) — full host view: players, status, who has bluffed/guessed, answers, reveal data, join URL. Not cached (connection dots change without a version bump).
-- `GET /games/{code}/me` (player) — what a phone needs right now: status, the question, my bluff/guess/likes, my score, rank. Also `?since=`. Touches `last_seen_at`.
+- `GET /games/{code}/host` (host) — full host view: players, status, who has bluffed/guessed, answers, reveal data, join URL. Also `?since=` (304 when the version is unchanged); connection dots change without a version bump, so the host client skips `since` every 4th poll.
+- `GET /games/{code}/me` (player) — what a phone needs right now: status, the question, my bluff/guess/likes, my score, rank. While guessing, `answers` holds `{id, position}` only (no text: phones show letters). At the reveal, `turn_result.bluffed_real_answer` says the turn was zeroed. Also `?since=`. Touches `last_seen_at` (at most every 5 s).
 - `POST /games/{code}/players {nickname, avatar}` → `{player, player_token}`
 - `GET /games/{code}/roster` (public) → nicknames + avatars, used by the reclaim list
 - `POST /games/{code}/players/{id}/reclaim` → `{player, player_token}`
@@ -140,9 +141,14 @@ Player actions (player token)
 Scoreboard: `GET /games/{code}/scoreboard` (public, by code).
 Health: `GET /healthz` (touches nothing; the host's health check). `GET /healthz/db` (reads one table; for an uptime pinger, so the pings keep both the API host and a free Supabase project awake).
 
-Errors: `{error: {code, message}}`. Codes: `not_found`, `unauthorized`, `forbidden`, `stale_version`, `wrong_phase`, `nickname_taken`, `bluff_is_answer`, `validation`.
+Errors: `{error: {code, message}}`. Codes: `not_found`, `unauthorized`, `forbidden`, `stale_version`, `wrong_phase`, `nickname_taken`, `validation`.
 
 **Polling.** Phones poll `/me` every 2 s while foregrounded (5 s hidden, paused when finished); host polls `/host` every 1.5 s. A poll with `since=version` costs one indexed read and returns 304. Poll interval is returned by the server (`poll_ms`) so it can be raised under load.
+
+**Client rules (slow connections).**
+- One poll in flight at a time per screen. A response with a lower `version` than the data on screen is dropped, so a late poll never puts the screen back a step (this was the "jumping" in the first playtest).
+- Player taps (lock in bluff, vote, like) show as done at once. Network trouble or a 5xx: retried quietly every 2 s for up to 20 s, then undone with "Didn't get through, tap again". A 4xx (e.g. `wrong_phase`, the host moved on): undone at once with the server's message. Per action only the last tap counts.
+- Host buttons look pressed at once and cannot be clicked twice; the screen changes when the server answers (the next screen needs server data).
 
 ## 8. Architecture and hosting
 
@@ -156,20 +162,23 @@ legacy/      v1 Django + React, untouched
 - Config is env-only: `DATABASE_URL` (Supabase *session pooler* string; any Postgres works), `WEB_ORIGIN` (CORS), `TOKEN_PEPPER`, `PUBLIC_WEB_URL` (used to build the QR URL). Frontend: `VITE_API_URL`.
 - Tests and local dev run on SQLite; production runs Postgres. Models use portable types only.
 - The API is stateless; it may be cold-started (free hosts sleep). The web shows a "waking the server…" state and retries; `healthz` can be pinged by a free uptime monitor.
-- Free-tier budget: a game of 8 players polling every 2 s ≈ 4 req/s while active — far under Render/Supabase free limits.
+- Load: built for 10–20 players, more should work. 20 phones every 2 s + the host ≈ 11 req/s while active, most of them 304s; still far under Render/Supabase free limits.
 - QR rendered client-side (`qrcode` lib), no external service.
 
 ## 9. Deliberate differences and clarifications vs v1
 1. Join by QR + nickname only; token-based rejoin (the requested change).
-2. A bluff equal to the real answer is rejected with `bluff_is_answer` (v1 accepted it silently and gave 0).
+2. A bluff equal to the real answer is accepted silently and zeroes that player's turn, as in v1.
+6. Phones show letters, not answer text, while guessing; the host screen is where answers are read.
+7. Bluffs and correct answers allow 400 characters (v1: 80/120).
 3. Anonymous host/edit tokens instead of Django users and token login.
 4. No admin site, no Redis, no websockets (v1 also had none). Poll with version short-circuit.
 5. Round multiplier is the round number (v1 stored arbitrary multipliers in session JSON).
 
 ## 10. Screens (drives the design artifact)
 
-Host (landscape, TV): Home/pick quiz · Lobby (big QR + code + player chips) · Question (bluffing, with live "who's in" ticks) · Guessing (answer cards) · Reveal (animated: who picked what, who fooled whom, points) · Round scoreboard · Final podium.
-Player (portrait, phone): Join (nickname + avatar) · Waiting/lobby · Bluff input · Bluffed-waiting · Guess list (with like buttons) · Guessed-waiting · Result of turn (+points) · Scoreboard · Reconnecting · Kicked.
+Host (landscape, TV): Home/pick quiz · Lobby (big QR + code + player chips) · Question (bluffing, with live "who's in" ticks) · Guessing (lettered answer cards) · Reveal (who picked what, who fooled whom, points; real answer first, then the most-picked bluffs) · Round scoreboard · Final podium.
+Outside the lobby the host screen is exactly one screen high: when answers, reveal rows or scores do not fit, that area scrolls by hand (with a "More below" hint) and the buttons and counts stay pinned. Answer cards use 2–3 columns and a smaller font for long text, never below 24 px.
+Player (portrait, phone): Join (nickname + avatar) · Waiting/lobby · Bluff input (grows with the text) · Vote list (one row per letter: letter · Vote · ♥; no answer text) · Result of turn (+points) · Scoreboard · Reconnecting · Kicked.
 Maker (any): quiz list · quiz editor (rounds and questions).
 
 ## 11. Acceptance criteria
@@ -178,3 +187,4 @@ Maker (any): quiz list · quiz editor (rounds and questions).
 - Full game of 3 players × 2 rounds plays through with correct scores (covered by API tests).
 - API starts from `DATABASE_URL` alone; `docs/DEPLOY.md` gets a stranger from zero to hosted on free tiers.
 - Stale host clicks never double-advance (409).
+- 20 players with 400-character bluffs: the host screen stays usable (scrolls, buttons visible), and on a slow connection the screens never step back.

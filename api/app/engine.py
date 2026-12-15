@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session
 from app.errors import ApiError, validation, wrong_phase
 from app.models import Answer, Bluff, Game, Guess, Like, Player, Question, Turn, TurnScore
 
-BLUFF_MAX = 80
+# Bluffs and correct answers share one limit, so an answer's length never gives it away.
+ANSWER_MAX = 400
 MIN_PLAYERS = 2
 PLAYING = ("bluffing", "guessing", "reveal")
 
@@ -166,14 +167,11 @@ def submit_bluff(db: Session, game: Game, player: Player, text: str) -> Bluff:
     clean = re.sub(r"\s+", " ", text.strip())
     if not clean:
         raise validation("Type something")
-    if len(clean) > BLUFF_MAX:
-        raise validation(f"Max {BLUFF_MAX} characters")
+    if len(clean) > ANSWER_MAX:
+        raise validation(f"Max {ANSWER_MAX} characters")
     turn = current_turn(db, game)
     assert turn is not None
-    question = db.get(Question, turn.question_id)
-    assert question is not None
-    if norm(clean) == norm(question.correct_answer):
-        raise ApiError(409, "bluff_is_answer", "That is the real answer. Make up another one.")
+    # A bluff equal to the real answer is accepted; it scores the bluffer 0 at the reveal.
     bluff = db.scalar(select(Bluff).where(Bluff.turn_id == turn.id, Bluff.player_id == player.id))
     if bluff:
         bluff.text, bluff.text_key = clean, norm(clean)
@@ -230,6 +228,9 @@ def compute_scores(db: Session, game: Game, turn: Turn) -> None:
     db.flush()
     from_guess: dict[uuid.UUID, int] = defaultdict(int)
     from_bluffs: dict[uuid.UUID, int] = defaultdict(int)
+    # Bluffing the real answer (as in v1): 0 for the whole turn, even with a correct vote.
+    real_key = next((a.text_key for a in turn.answers if a.is_correct), None)
+    zeroed = {b.player_id for b in turn.bluffs if b.text_key == real_key}
     guessers_of: dict[uuid.UUID, list[uuid.UUID]] = defaultdict(list)
     for g in turn.guesses:
         guessers_of[g.answer_id].append(g.player_id)
@@ -248,7 +249,7 @@ def compute_scores(db: Session, game: Game, turn: Turn) -> None:
                 continue
             from_bluffs[owner] += round(len(guessers) * 500 * m / len(owners))
     for p in game.players:
-        pts_g, pts_b = from_guess.get(p.id, 0), from_bluffs.get(p.id, 0)
+        pts_g, pts_b = (0, 0) if p.id in zeroed else (from_guess.get(p.id, 0), from_bluffs.get(p.id, 0))
         db.add(TurnScore(turn_id=turn.id, player_id=p.id, points=pts_g + pts_b, from_guess=pts_g, from_bluffs=pts_b))
     db.flush()
     db.expire(turn, ["scores"])
@@ -265,7 +266,7 @@ def scoreboard(db: Session, game: Game) -> list[dict]:
     answers = {a.id: a for a in db.scalars(select(Answer).join(Turn).where(Turn.game_id == game.id))}
     for like in db.scalars(select(Like).join(Turn).where(Turn.game_id == game.id)):
         a = answers.get(like.answer_id)
-        if a is None:
+        if a is None or a.is_correct:
             continue
         for owner in owner_by_key.get((a.turn_id, a.text_key), []):
             if owner != like.player_id:

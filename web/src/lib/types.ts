@@ -11,7 +11,8 @@ export interface ScoreRow {
 
 export interface AnswerRow {
   id: string
-  text: string
+  /** Absent on phones while guessing: they show letters only. */
+  text?: string
   position: number
   is_correct?: boolean
   owners?: string[]
@@ -68,6 +69,8 @@ export interface MeView extends ViewBase {
     from_guess: number
     from_bluffs: number
     was_correct: boolean
+    /** Their bluff was the real answer: 0 for the turn, even with a correct vote. */
+    bluffed_real_answer: boolean
     correct_answer: string | null
   }
 }

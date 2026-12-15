@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 class QuestionIn(BaseModel):
     round: int = Field(1, ge=1, le=10)
     text: str = Field(min_length=1, max_length=300)
-    correct_answer: str = Field(min_length=1, max_length=80)
+    correct_answer: str = Field(min_length=1, max_length=400)
     image_url: str | None = Field(None, max_length=500)
 
 
@@ -29,7 +29,8 @@ class HostAction(BaseModel):
 
 
 class BluffIn(BaseModel):
-    text: str = Field(max_length=500)
+    # Raw input; the engine collapses whitespace and then enforces ANSWER_MAX.
+    text: str = Field(max_length=2000)
 
 
 class GuessIn(BaseModel):

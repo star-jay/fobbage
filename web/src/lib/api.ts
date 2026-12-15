@@ -51,7 +51,8 @@ export const api = {
 
   createGame: (quiz_id: string) =>
     request<{ code: string; host_token: string; join_url: string }>('POST', '/games', { body: { quiz_id } }).then(must),
-  hostState: (code: string, token: string) => request<HostView>('GET', `/games/${code}/host`, { token }).then(must),
+  hostState: (code: string, token: string, since?: number) =>
+    request<HostView>('GET', `/games/${code}/host${since ? `?since=${since}` : ''}`, { token }),
   hostAction: (code: string, token: string, action: 'start' | 'next' | 'reveal' | 'end', expected_step: number) =>
     request<HostView>('POST', `/games/${code}/${action}`, { token, body: { expected_step } }).then(must),
   kick: (code: string, token: string, playerId: string) => request<null>('DELETE', `/games/${code}/players/${playerId}`, { token }),

@@ -6,75 +6,106 @@ export interface PollState<T> {
   error: ApiError | null
   /** true while the server is unreachable (e.g. a free host waking up). */
   offline: boolean
-  refresh: () => Promise<void>
+  /** Poll now. Safe to call any time: it never starts a second loop. */
+  refresh: () => void
+  /** Apply data from elsewhere (e.g. a host action's response). Ignored if older than what is shown. */
   setData: (d: T) => void
 }
+
+type Versioned = { version: number }
 
 /**
  * Calls `fetcher` on an interval. `fetcher` may return null (HTTP 304: nothing new).
  * Slows down while the tab is hidden. Stops on 4xx errors (they will not fix themselves).
+ *
+ * Only one request is in flight at a time, and a response older than the data on screen
+ * (lower `version`) is dropped, so a slow poll can never put the screen back a step.
  */
-export function usePoll<T>(fetcher: (prev: T | null) => Promise<T | null>, intervalMs: number, enabled = true): PollState<T> {
+export function usePoll<T extends Versioned>(
+  fetcher: (prev: T | null) => Promise<T | null>,
+  intervalMs: number,
+  enabled = true,
+): PollState<T> {
   const [data, setDataState] = useState<T | null>(null)
   const [error, setError] = useState<ApiError | null>(null)
   const [offline, setOffline] = useState(false)
   const dataRef = useRef<T | null>(null)
   const fetchRef = useRef(fetcher)
   fetchRef.current = fetcher
-  const stopped = useRef(false)
-  const offlineRef = useRef(false)
+  const kickRef = useRef<() => void>(() => undefined)
 
   const setData = useCallback((d: T) => {
+    const cur = dataRef.current
+    if (cur && d.version < cur.version) return
     dataRef.current = d
     setDataState(d)
   }, [])
 
-  const tick = useCallback(async () => {
-    try {
-      const next = await fetchRef.current(dataRef.current)
-      offlineRef.current = false
-      setOffline(false)
-      setError(null)
-      if (next) setData(next)
-    } catch (e) {
-      if (e instanceof NetworkError) {
-        offlineRef.current = true
-        setOffline(true)
-      }
-      else if (e instanceof ApiError) {
-        setError(e)
-        if (e.status >= 400 && e.status < 500 && e.status !== 409) stopped.current = true
-      }
-    }
-  }, [setData])
-
   useEffect(() => {
     if (!enabled) return
-    stopped.current = false
-    let timer: number | undefined
     let alive = true
-    const loop = async () => {
-      if (!alive || stopped.current) return
-      await tick()
-      if (!alive || stopped.current) return
-      const delay = document.hidden ? Math.max(intervalMs * 2.5, 5000) : offlineRef.current ? 4000 : intervalMs
-      timer = window.setTimeout(loop, delay)
+    let stopped = false
+    let inFlight = false
+    let again = false
+    let isOffline = false
+    let timer: number | undefined
+
+    const schedule = () => {
+      window.clearTimeout(timer)
+      if (!alive || stopped) return
+      const delay = document.hidden ? Math.max(intervalMs * 2.5, 5000) : isOffline ? 4000 : intervalMs
+      timer = window.setTimeout(run, delay)
     }
-    loop()
-    const onVisible = () => {
-      if (!document.hidden && !stopped.current) {
-        window.clearTimeout(timer)
-        loop()
+
+    async function run() {
+      if (!alive || stopped) return
+      if (inFlight) {
+        again = true
+        return
       }
+      window.clearTimeout(timer)
+      inFlight = true
+      try {
+        const next = await fetchRef.current(dataRef.current)
+        if (!alive) return
+        isOffline = false
+        setOffline(false)
+        setError(null)
+        if (next) setData(next)
+      } catch (e) {
+        if (!alive) return
+        if (e instanceof NetworkError) {
+          isOffline = true
+          setOffline(true)
+        } else if (e instanceof ApiError) {
+          setError(e)
+          if (e.status >= 400 && e.status < 500 && e.status !== 409) stopped = true
+        }
+      } finally {
+        inFlight = false
+      }
+      if (again) {
+        again = false
+        run()
+      } else {
+        schedule()
+      }
+    }
+
+    kickRef.current = run
+    run()
+    const onVisible = () => {
+      if (!document.hidden) run()
     }
     document.addEventListener('visibilitychange', onVisible)
     return () => {
       alive = false
       window.clearTimeout(timer)
+      kickRef.current = () => undefined
       document.removeEventListener('visibilitychange', onVisible)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, intervalMs, tick])
+  }, [enabled, intervalMs, setData])
 
-  return { data, error, offline, refresh: tick, setData }
+  const refresh = useCallback(() => kickRef.current(), [])
+  return { data, error, offline, refresh, setData }
 }

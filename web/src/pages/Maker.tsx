@@ -52,7 +52,7 @@ export function Maker() {
             <button className="btn small ghost" onClick={() => setQs((a) => a.filter((_, j) => j !== i))}>Remove</button>
           </div>
           <input className="input" aria-label={`Question ${i + 1}`} placeholder="Question" value={q.text} maxLength={300} onChange={(e) => set(i, { text: e.target.value })} />
-          <input className="input" aria-label={`Real answer ${i + 1}`} placeholder="Real answer" value={q.correct_answer} maxLength={80} onChange={(e) => set(i, { correct_answer: e.target.value })} />
+          <input className="input" aria-label={`Real answer ${i + 1}`} placeholder="Real answer" value={q.correct_answer} maxLength={400} onChange={(e) => set(i, { correct_answer: e.target.value })} />
         </div>
       ))}
       <ErrorBox message={error} />
