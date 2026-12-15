@@ -6,6 +6,21 @@ import type { QuizQuestion } from '../lib/types'
 import { ErrorBox, Wordmark } from '../components/bits'
 
 const blank = (round = 1): QuizQuestion => ({ round, text: '', correct_answer: '' })
+/** Pictures are links; the site is https, so only https links load. */
+const badLink = (u?: string | null) => !!u?.trim() && !u.trim().startsWith('https://')
+
+function PicField({ id, label, value, onChange }: { id: string; label: string; value?: string | null; onChange: (v: string) => void }) {
+  const url = value?.trim() ?? ''
+  return (
+    <div className="pic-field">
+      <div className="row">
+        <input id={id} className="input" type="url" aria-label={label} placeholder={`${label} (https://…, optional)`} value={value ?? ''} maxLength={500} onChange={(e) => onChange(e.target.value)} />
+        {url.startsWith('https://') && <img className="thumb" src={url} alt="" />}
+      </div>
+      {badLink(value) && <span className="muted" style={{ fontSize: 15 }}>The link must start with https://</span>}
+    </div>
+  )
+}
 
 export function Maker() {
   const { id } = useParams()
@@ -20,7 +35,8 @@ export function Maker() {
   }, [id])
 
   const set = (i: number, patch: Partial<QuizQuestion>) => setQs((a) => a.map((q, j) => (j === i ? { ...q, ...patch } : q)))
-  const valid = title.trim() && qs.some((q) => q.text.trim() && q.correct_answer.trim())
+  const valid =
+    title.trim() && qs.some((q) => q.text.trim() && q.correct_answer.trim()) && !qs.some((q) => badLink(q.image_url) || badLink(q.reveal_image_url))
 
   const save = async () => {
     const clean = qs.filter((q) => q.text.trim() && q.correct_answer.trim())
@@ -53,6 +69,8 @@ export function Maker() {
           </div>
           <input className="input" aria-label={`Question ${i + 1}`} placeholder="Question" value={q.text} maxLength={300} onChange={(e) => set(i, { text: e.target.value })} />
           <input className="input" aria-label={`Real answer ${i + 1}`} placeholder="Real answer" value={q.correct_answer} maxLength={400} onChange={(e) => set(i, { correct_answer: e.target.value })} />
+          <PicField id={`qi${i}`} label="Question picture link" value={q.image_url} onChange={(image_url) => set(i, { image_url })} />
+          <PicField id={`ri${i}`} label="Reveal picture link" value={q.reveal_image_url} onChange={(reveal_image_url) => set(i, { reveal_image_url })} />
         </div>
       ))}
       <ErrorBox message={error} />

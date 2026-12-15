@@ -57,6 +57,8 @@ export interface HostView extends ViewBase {
   guessed_count: number
   turn_points?: Record<string, number>
   correct_answer?: string | null
+  /** Only at the reveal: the picture shown with the real answer. */
+  reveal_image_url?: string | null
 }
 
 export interface MeView extends ViewBase {
@@ -79,6 +81,7 @@ export interface QuizQuestion {
   text: string
   correct_answer: string
   image_url?: string | null
+  reveal_image_url?: string | null
 }
 
 export interface Quiz extends QuizSummary {

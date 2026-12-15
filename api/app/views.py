@@ -105,6 +105,7 @@ def host_view(db: Session, game: Game) -> dict:
         out["answers"] = _reveal_rows(turn, game)
         out["turn_points"] = {str(ts.player_id): ts.points for ts in turn.scores}
         out["correct_answer"] = next((a.text for a in turn.answers if a.is_correct), None)
+        out["reveal_image_url"] = turn.question.reveal_image_url
     if game.status in ("scoreboard", "finished", "reveal"):
         out["scoreboard"] = engine.scoreboard(db, game)
     return out

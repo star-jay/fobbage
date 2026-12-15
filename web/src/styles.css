@@ -131,7 +131,12 @@ textarea.input { padding: 14px 18px; resize: none; line-height: 1.2; }
 .reveal-row .pts { font-family: var(--display); font-weight: 800; font-size: 28px; min-width: 120px; text-align: right; }
 .reveal-stack { display: flex; flex-direction: column; gap: 12px; }
 .reveal-head { font-size: 32px; }
-.reveal-card { background: var(--surface); border-radius: 24px; padding: 32px 40px; display: flex; flex-direction: column; gap: 20px; }
+.reveal-card { background: var(--surface); border-radius: 24px; padding: 32px 40px; display: flex; align-items: center; gap: 32px; }
+.reveal-card .body { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.reveal-card .pic { max-width: 40%; max-height: 46vh; border-radius: 18px; object-fit: contain; }
+.q-with-pic { display: flex; align-items: center; gap: 40px; }
+.q-pic { max-width: 42%; max-height: 50vh; border-radius: 20px; object-fit: contain; }
+.q-pic.small { max-width: 280px; max-height: 160px; border-radius: 14px; }
 .reveal-card.correct { background: var(--mint); color: var(--ink); }
 .reveal-card .tag { font-size: 22px; font-weight: 800; color: var(--coral); letter-spacing: 0.04em; }
 .reveal-card.correct .tag { color: var(--ink); }
@@ -157,12 +162,18 @@ textarea.input { padding: 14px 18px; resize: none; line-height: 1.2; }
 .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .q-edit { background: var(--surface); border-radius: 20px; padding: 16px; display: grid; gap: 10px; }
 .q-edit .input { min-height: 48px; font-size: 18px; }
+.pic-field { display: grid; gap: 4px; }
+.pic-field .row { flex-wrap: nowrap; }
+.pic-field .input { flex: 1 1 auto; min-width: 0; }
+.pic-field .thumb { width: 72px; height: 48px; object-fit: cover; border-radius: 8px; flex: none; background: var(--surface-2); }
 .code-input { text-align: center; text-transform: uppercase; letter-spacing: 0.3em; font-family: var(--display); font-size: 40px; }
 
 @media (max-width: 900px) {
   .answer-grid { grid-template-columns: minmax(0, 1fr); }
   .host { padding: 24px 20px; }
   .reveal-row .pts { text-align: left; }
+  .reveal-card, .q-with-pic { flex-direction: column; align-items: stretch; }
+  .reveal-card .pic, .q-pic { max-width: 100%; }
 }
 
 /* Host screen outside the lobby: exactly one screen high. Long content scrolls inside a

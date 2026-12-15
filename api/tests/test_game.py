@@ -266,3 +266,45 @@ def test_phone_gets_letters_not_text_and_host_poll_short_circuits(client):
     v = g.state()["version"]
     r = client.get(f"{API}/games/{g.code}/host?since={v}", headers=auth(g.host))
     assert r.status_code == 304
+
+
+def test_question_and_reveal_images(client):
+    quiz = {
+        "title": "Pictures",
+        "questions": [
+            {
+                "text": "Q1?",
+                "correct_answer": "Unicorn",
+                "image_url": " https://example.com/q.jpg ",
+                "reveal_image_url": "https://example.com/a.jpg",
+            },
+            {"text": "Q2?", "correct_answer": "Saturn", "image_url": "", "reveal_image_url": None},
+        ],
+    }
+    r = client.post(f"{API}/quizzes", json=quiz)
+    assert r.status_code == 201, r.text
+    qs = r.json()["quiz"]["questions"]
+    assert (qs[0]["image_url"], qs[0]["reveal_image_url"]) == ("https://example.com/q.jpg", "https://example.com/a.jpg")
+    assert (qs[1]["image_url"], qs[1]["reveal_image_url"]) == (None, None)  # blank means none
+
+    bad = {"title": "Bad", "questions": [{"text": "Q?", "correct_answer": "A", "reveal_image_url": "http://example.com/a.jpg"}]}
+    assert client.post(f"{API}/quizzes", json=bad).status_code == 422  # https only
+
+    c = client.post(f"{API}/games", json={"quiz_id": r.json()["quiz"]["id"]}).json()
+    g = Game.__new__(Game)
+    g.c, g.code, g.host, g.players = client, c["code"], c["host_token"], {}
+    for n in ("Ann", "Ben"):
+        g.join(n)
+    g.host_do("start")
+    st = g.state()
+    assert st["question"]["image_url"] == "https://example.com/q.jpg"
+    assert "reveal_image_url" not in st  # not before the reveal
+    for n in ("Ann", "Ben"):
+        g.bluff(n, f"{n} idea")
+    g.host_do("next")
+    for n in ("Ann", "Ben"):
+        g.bluff(n, f"{n} other")
+    g.host_do("next")  # guessing Q1
+    g.guess("Ann", "unicorn")
+    g.host_do("reveal")
+    assert g.state()["reveal_image_url"] == "https://example.com/a.jpg"

@@ -30,6 +30,7 @@ def quiz_out(quiz: Quiz, with_questions: bool = True) -> dict:
                 "text": q.text,
                 "correct_answer": q.correct_answer,
                 "image_url": q.image_url,
+                "reveal_image_url": q.reveal_image_url,
             }
             for q in quiz.questions
         ]
@@ -50,6 +51,7 @@ def _fill(quiz: Quiz, data: QuizIn) -> None:
                 text=q.text.strip(),
                 correct_answer=q.correct_answer.strip(),
                 image_url=q.image_url,
+                reveal_image_url=q.reveal_image_url,
             )
         )
 

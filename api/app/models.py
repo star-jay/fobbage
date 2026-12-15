@@ -60,7 +60,9 @@ class Question(Base):
     position: Mapped[int] = mapped_column(Integer, default=0)
     text: Mapped[str] = mapped_column(String(300))
     correct_answer: Mapped[str] = mapped_column(String(400))
+    # Optional pictures, by URL: one shown with the question, one with the real answer at the reveal.
     image_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    reveal_image_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = _created()
 
 

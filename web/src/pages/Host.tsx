@@ -80,6 +80,13 @@ function gridStyle(answers: AnswerRow[]) {
   return { '--cols': cols, '--answer-size': `${size}px` } as CSSProperties
 }
 
+/** A quiz picture by URL; a broken link shows nothing rather than a broken-image icon on the TV. */
+function Pic({ src, className }: { src?: string | null; className: string }) {
+  const [broken, setBroken] = useState(false)
+  if (!src || broken) return null
+  return <img className={className} src={src} alt="" onError={() => setBroken(true)} />
+}
+
 type RevealStep = { kind: 'nobody'; rows: AnswerRow[] } | { kind: 'one'; row: AnswerRow }
 const picks = (a: AnswerRow) => a.picked_by?.length ?? 0
 const likesOf = (a: AnswerRow) => a.likes ?? 0
@@ -138,6 +145,7 @@ function Reveal({ v, done }: { v: HostView; done: ReactNode }) {
           const long = (a.text?.length ?? 0) > 120
           return (
             <div className={`reveal-card ${a.is_correct ? 'correct' : ''}`}>
+              <div className="body">
               <div className="tag">{a.is_correct ? 'THE REAL ANSWER' : bluffBy(a)}</div>
               <div className="txt" style={long ? { fontSize: 'clamp(28px,3vw,40px)' } : undefined}>{a.text}</div>
               <div className="who">
@@ -156,6 +164,8 @@ function Reveal({ v, done }: { v: HostView; done: ReactNode }) {
                   {!!likesOf(a) && <span className="pill">{likesOf(a)} like{likesOf(a) > 1 ? 's' : ''}</span>}
                 </div>
               )}
+              </div>
+              {a.is_correct && <Pic key={v.reveal_image_url} src={v.reveal_image_url} className="pic" />}
             </div>
           )
         })()}
@@ -260,9 +270,12 @@ export function HostGame() {
       {v.status === 'bluffing' && (
         <>
           <ScrollArea key={`b${v.step}`}>
-            <div style={{ minHeight: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 20 }}>
-              <div className="eyebrow" style={{ fontSize: 24 }}>Make up a believable answer</div>
-              <h1 className="host-title" style={{ fontSize: questionSize(v.question?.text) }}>{v.question?.text}</h1>
+            <div className="q-with-pic" style={{ minHeight: '100%' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 20, flex: '1 1 0', minWidth: 0 }}>
+                <div className="eyebrow" style={{ fontSize: 24 }}>Make up a believable answer</div>
+                <h1 className="host-title" style={{ fontSize: questionSize(v.question?.text) }}>{v.question?.text}</h1>
+              </div>
+              <Pic key={v.question?.image_url} src={v.question?.image_url} className="q-pic" />
             </div>
           </ScrollArea>
           <div className="panel">
@@ -281,7 +294,10 @@ export function HostGame() {
 
       {v.status === 'guessing' && (
         <>
-          <h1 className="host-title" style={{ fontSize: 'clamp(32px,4vw,52px)' }}>{v.question?.text}</h1>
+          <div className="q-with-pic">
+            <h1 className="host-title" style={{ fontSize: 'clamp(32px,4vw,52px)', flex: '1 1 0', minWidth: 0 }}>{v.question?.text}</h1>
+            <Pic key={v.question?.image_url} src={v.question?.image_url} className="q-pic small" />
+          </div>
           <ScrollArea key={`g${v.step}`}>
             <div className="answer-grid" style={gridStyle(v.answers ?? [])}>
               {v.answers?.map((a, i) => (

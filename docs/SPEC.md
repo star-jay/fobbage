@@ -23,7 +23,7 @@ Non-goals (v1 of the rebuild)
 | Term | Meaning |
 |---|---|
 | Quiz | A reusable set of questions, grouped in rounds. |
-| Question | Text + correct answer (+ optional image), belongs to a round. |
+| Question | Text + correct answer (+ optional question picture and reveal picture, each an https link), belongs to a round. |
 | Game | One play of a quiz, with a join code, players and scores. (v1: Session) |
 | Turn | One question inside a game. (v1: Fobbit) |
 | Bluff | A player's made-up answer for a turn. |
@@ -97,7 +97,7 @@ connection). This keeps tokens server-side.
 
 ```
 quizzes(id, title, edit_token_hash, is_public)
-questions(id, quiz_id→quizzes, round int, position int, text, correct_answer, image_url null)
+questions(id, quiz_id→quizzes, round int, position int, text, correct_answer, image_url null, reveal_image_url null)
 
 games(id, code unique, quiz_id→quizzes, host_token_hash, status, round int, turn_index int,
       version int, expires_at)
@@ -119,11 +119,11 @@ Auth: `Authorization: Bearer <host_token | player_token | edit_token>` — which
 
 Quizzes
 - `GET /quizzes` public quizzes · `GET /quizzes/{id}` with questions
-- `POST /quizzes` → `{quiz, edit_token}` · `PUT /quizzes/{id}` (edit token, replaces title + questions) · `DELETE /quizzes/{id}`
+- `POST /quizzes` → `{quiz, edit_token}` · `PUT /quizzes/{id}` (edit token, replaces title + questions) · `DELETE /quizzes/{id}`. A question's `image_url` and `reveal_image_url` are optional; blank means none, anything else must start with `https://` (422 otherwise).
 
 Games
 - `POST /games {quiz_id}` → `{code, host_token}`
-- `GET /games/{code}/host` (host) — full host view: players, status, who has bluffed/guessed, answers, reveal data, join URL. Also `?since=` (304 when the version is unchanged); connection dots change without a version bump, so the host client skips `since` every 4th poll.
+- `GET /games/{code}/host` (host) — full host view: players, status, who has bluffed/guessed, answers, reveal data (with `reveal_image_url`, only at the reveal), join URL. Also `?since=` (304 when the version is unchanged); connection dots change without a version bump, so the host client skips `since` every 4th poll.
 - `GET /games/{code}/me` (player) — what a phone needs right now: status, the question, my bluff/guess/likes, my score, rank. While guessing, `answers` holds `{id, position}` only (no text: phones show letters). At the reveal it holds no answers and no turn result: phones never show right/wrong or the real answer, players watch the TV. Also `?since=`. Touches `last_seen_at` (at most every 5 s).
 - `POST /games/{code}/players {nickname, avatar}` → `{player, player_token}`
 - `GET /games/{code}/roster` (public) → nicknames + avatars, used by the reclaim list
@@ -179,7 +179,8 @@ legacy/      v1 Django + React, untouched
 Host (landscape, TV): Home/pick quiz · Lobby (big QR + code + player chips) · Question (bluffing, with live "who's in" ticks) · Guessing (lettered answer cards) · Reveal (who picked what, who fooled whom, points; in steps: the bluffs nobody picked or liked together, then one bluff per screen from fewest to most picks and likes, the real answer last) · Round scoreboard · Final podium.
 Outside the lobby the host screen is exactly one screen high: when answers, reveal rows or scores do not fit, that area scrolls by hand (with a "More below" hint) and the buttons and counts stay pinned. Answer cards use 2–3 columns and a smaller font for long text, never below 24 px.
 Player (portrait, phone): Join (nickname + avatar) · Waiting/lobby · Bluff input (grows with the text) · Vote list (one row per letter: letter · Vote · ♥; no answer text) · Reveal ("Look at the big screen": no right/wrong, no points, score hidden) · Scoreboard · Reconnecting · Kicked.
-Maker (any): quiz list · quiz editor (rounds and questions).
+Maker (any): quiz list · quiz editor (rounds and questions; per question two optional picture links with a small preview).
+Pictures show on the TV only: the question picture beside the question while bluffing (large) and guessing (small), the reveal picture in the real-answer card at the last reveal step. A link that fails to load shows nothing. Phones never show pictures.
 
 ## 11. Acceptance criteria
 - A new phone scans the QR, types a nickname, and is in the lobby in two taps.
