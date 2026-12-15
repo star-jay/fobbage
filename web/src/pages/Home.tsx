@@ -42,14 +42,25 @@ export function Home() {
 export function HostPick() {
   const nav = useNavigate()
   const [quizzes, setQuizzes] = useState<QuizSummary[] | null>(null)
+  const [mine, setMine] = useState<QuizSummary[]>([])
   const [offline, setOffline] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     let alive = true
+    // My quizzes: the ones this browser holds an edit token for, hidden or not.
+    const loadMine = () =>
+      Promise.all(
+        store.myQuizIds().map((id) =>
+          api.quiz(id).then(
+            (q) => q as QuizSummary,
+            (e) => (e instanceof ApiError && e.status === 404 && store.clearEditToken(id), null),
+          ),
+        ),
+      ).then((qs) => qs.filter((q): q is QuizSummary => q !== null))
     const load = () =>
-      api.quizzes().then(
-        (q) => alive && (setQuizzes(q), setOffline(false)),
+      Promise.all([api.quizzes(), loadMine()]).then(
+        ([pub, my]) => alive && (setQuizzes(pub), setMine(my), setOffline(false)),
         () => alive && (setOffline(true), setTimeout(load, 4000)),
       )
     load()
@@ -68,24 +79,33 @@ export function HostPick() {
     }
   }
 
+  const card = (q: QuizSummary) => (
+    <div className="card" key={q.id}>
+      <h3>{q.title}</h3>
+      <p className="muted">
+        {q.question_count} questions &middot; {q.rounds.length} rounds{!q.is_public && <> &middot; hidden</>}
+      </p>
+      <div className="row">
+        <button className="btn small" onClick={() => host(q.id)}>Host</button>
+        {store.editToken(q.id) && <Link className="btn small ghost" to={`/make/${q.id}`}>Edit</Link>}
+      </div>
+    </div>
+  )
+
   return (
     <main className="page">
       <Wordmark />
       <h1>Pick a quiz</h1>
       <Waking offline={offline} />
       <ErrorBox message={error} />
-      <div className="cards">
-        {quizzes?.map((q) => (
-          <div className="card" key={q.id}>
-            <h3>{q.title}</h3>
-            <p className="muted">{q.question_count} questions &middot; {q.rounds.length} rounds</p>
-            <div className="row">
-              <button className="btn small" onClick={() => host(q.id)}>Host</button>
-              {store.editToken(q.id) && <Link className="btn small ghost" to={`/make/${q.id}`}>Edit</Link>}
-            </div>
-          </div>
-        ))}
-      </div>
+      {mine.length > 0 && (
+        <>
+          <h2>My quizzes</h2>
+          <div className="cards">{mine.map(card)}</div>
+          <h2>Everyone's quizzes</h2>
+        </>
+      )}
+      <div className="cards">{quizzes?.filter((q) => !mine.some((m) => m.id === q.id)).map(card)}</div>
     </main>
   )
 }

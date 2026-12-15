@@ -43,10 +43,10 @@ const must = <T,>(v: T | null): T => v as T
 export const api = {
   quizzes: () => request<QuizSummary[]>('GET', '/quizzes').then(must),
   quiz: (id: string) => request<Quiz>('GET', `/quizzes/${id}`).then(must),
-  createQuiz: (title: string, questions: QuizQuestion[]) =>
-    request<{ quiz: Quiz; edit_token: string }>('POST', '/quizzes', { body: { title, questions } }).then(must),
-  updateQuiz: (id: string, token: string, title: string, questions: QuizQuestion[]) =>
-    request<Quiz>('PUT', `/quizzes/${id}`, { token, body: { title, questions } }).then(must),
+  createQuiz: (title: string, questions: QuizQuestion[], is_public: boolean) =>
+    request<{ quiz: Quiz; edit_token: string }>('POST', '/quizzes', { body: { title, questions, is_public } }).then(must),
+  updateQuiz: (id: string, token: string, title: string, questions: QuizQuestion[], is_public: boolean) =>
+    request<Quiz>('PUT', `/quizzes/${id}`, { token, body: { title, questions, is_public } }).then(must),
   deleteQuiz: (id: string, token: string) => request<null>('DELETE', `/quizzes/${id}`, { token }),
 
   createGame: (quiz_id: string) =>

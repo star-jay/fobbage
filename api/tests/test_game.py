@@ -188,6 +188,22 @@ def test_kick_and_quiz_ownership(client):
     assert client.get(f"{API}/quizzes/{qid}").status_code == 404
 
 
+def test_new_quiz_is_hidden_until_made_public(client):
+    listed = lambda: [q["id"] for q in client.get(f"{API}/quizzes").json()]  # noqa: E731
+    made = client.post(f"{API}/quizzes", json=QUIZ).json()
+    qid, tok = made["quiz"]["id"], made["edit_token"]
+    assert made["quiz"]["is_public"] is False
+    assert qid not in listed()
+    # Hidden only means unlisted: the id still opens and hosts it.
+    assert client.get(f"{API}/quizzes/{qid}").status_code == 200
+    assert client.post(f"{API}/games", json={"quiz_id": qid}).status_code == 201
+
+    assert client.put(f"{API}/quizzes/{qid}", json={**QUIZ, "is_public": True}, headers=auth(tok)).json()["is_public"] is True
+    assert qid in listed()
+    client.put(f"{API}/quizzes/{qid}", json=QUIZ, headers=auth(tok))
+    assert qid not in listed()
+
+
 def test_sample_quiz_seeded_and_healthz(client):
     assert client.get("/healthz").json() == {"ok": True}
     assert client.get("/healthz/db").json() == {"ok": True}

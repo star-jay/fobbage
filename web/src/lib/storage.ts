@@ -45,6 +45,17 @@ export const store = {
 
   editToken: (quizId: string) => read<string>(`fobbage:quiz:${quizId}`),
   setEditToken: (quizId: string, token: string) => write(`fobbage:quiz:${quizId}`, token),
+  clearEditToken: (quizId: string) => remove(`fobbage:quiz:${quizId}`),
+  /** Ids of the quizzes this browser can edit: made here, or opened from an edit link. */
+  myQuizIds: (): string[] => {
+    try {
+      return Object.keys(localStorage)
+        .filter((k) => k.startsWith('fobbage:quiz:'))
+        .map((k) => k.slice('fobbage:quiz:'.length))
+    } catch {
+      return []
+    }
+  },
 
   lastNickname: () => read<string>('fobbage:nickname'),
   setLastNickname: (n: string) => write('fobbage:nickname', n),

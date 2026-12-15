@@ -18,6 +18,7 @@ def quiz_out(quiz: Quiz, with_questions: bool = True) -> dict:
     out = {
         "id": str(quiz.id),
         "title": quiz.title,
+        "is_public": quiz.is_public,
         "question_count": len(quiz.questions),
         "rounds": sorted({q.round for q in quiz.questions}),
     }
@@ -39,6 +40,7 @@ def quiz_out(quiz: Quiz, with_questions: bool = True) -> dict:
 
 def _fill(quiz: Quiz, data: QuizIn) -> None:
     quiz.title = data.title.strip()
+    quiz.is_public = data.is_public
     quiz.questions.clear()
     per_round: dict[int, int] = {}
     for q in data.questions:
@@ -73,7 +75,7 @@ def get_quiz(quiz_id: uuid.UUID, db: Session = Depends(get_db, scope="function")
 @router.post("", status_code=201)
 def create_quiz(data: QuizIn, db: Session = Depends(get_db, scope="function")):
     token = new_token()
-    quiz = Quiz(title=data.title, edit_token_hash=hash_token(token), is_public=True)
+    quiz = Quiz(title=data.title, edit_token_hash=hash_token(token))
     _fill(quiz, data)
     db.add(quiz)
     db.flush()

@@ -39,8 +39,12 @@ No accounts. Identity is a secret token held by the browser.
 
 **Host.** Creating a game returns a `host_token`. The host screen stores it in `localStorage` and sends it as
 `Authorization: Bearer <host_token>`. Quizzes are created by an anonymous host the same way: creating a quiz
-returns an `edit_token` kept in the browser; only that token can edit or delete the quiz. A seeded sample quiz
-is public. Quizzes are readable by id (anyone with the link can host it).
+returns an `edit_token` kept in the browser; only that token can edit or delete the quiz. The Maker shows an
+**edit link** `/make/<id>#t=<edit_token>`: opening it stores the token in that browser too (the token is after the
+`#`, so it never reaches a server), which is how a quiz moves to another device without accounts.
+A new quiz is **hidden** (`is_public` false): it is not in the public list, only under "My quizzes" in browsers that
+hold its edit token. The maker ticks "Show in the public list" to list it. The seeded sample quiz is public.
+Hidden only means unlisted: quizzes are readable by id (anyone with the id can host it or read its answers).
 
 **Player join by QR.**
 1. The lobby on the host screen shows a QR code encoding `https://<web>/j/<JOIN_CODE>` plus the code in text (fallback: type it at `/`).
@@ -119,7 +123,7 @@ Auth: `Authorization: Bearer <host_token | player_token | edit_token>` — which
 
 Quizzes
 - `GET /quizzes` public quizzes · `GET /quizzes/{id}` with questions
-- `POST /quizzes` → `{quiz, edit_token}` · `PUT /quizzes/{id}` (edit token, replaces title + questions) · `DELETE /quizzes/{id}`. A question's `image_url` and `reveal_image_url` are optional; blank means none, anything else must start with `https://` (422 otherwise).
+- `POST /quizzes {title, questions, is_public=false}` → `{quiz, edit_token}` · `PUT /quizzes/{id}` (edit token, replaces title + questions + `is_public`) · `DELETE /quizzes/{id}`. A question's `image_url` and `reveal_image_url` are optional; blank means none, anything else must start with `https://` (422 otherwise).
 
 Games
 - `POST /games {quiz_id}` → `{code, host_token}`
@@ -176,10 +180,10 @@ legacy/      v1 Django + React, untouched
 
 ## 10. Screens (drives the design artifact)
 
-Host (landscape, TV): Home/pick quiz · Lobby (big QR + code + player chips) · Question (bluffing, with live "who's in" ticks) · Guessing (lettered answer cards) · Reveal (who picked what, who fooled whom, points; in steps: the bluffs nobody picked or liked together, then one bluff per screen from fewest to most picks and likes, the real answer last) · Round scoreboard · Final podium.
+Host (landscape, TV): Home/pick quiz ("My quizzes", hidden ones included, above everyone's public quizzes) · Lobby (big QR + code + player chips) · Question (bluffing, with live "who's in" ticks) · Guessing (lettered answer cards) · Reveal (who picked what, who fooled whom, points; in steps: the bluffs nobody picked or liked together, then one bluff per screen from fewest to most picks and likes, the real answer last) · Round scoreboard · Final podium.
 Outside the lobby the host screen is exactly one screen high: when answers, reveal rows or scores do not fit, that area scrolls by hand (with a "More below" hint) and the buttons and counts stay pinned. Answer cards use 2–3 columns and a smaller font for long text, never below 24 px.
 Player (portrait, phone): Join (nickname + avatar) · Waiting/lobby · Bluff input (grows with the text) · Vote list (one row per letter: letter · Vote · ♥; no answer text) · Reveal ("Look at the big screen": no right/wrong, no points, score hidden) · Scoreboard · Reconnecting · Kicked.
-Maker (any): quiz list · quiz editor (rounds and questions; per question two optional picture links with a small preview).
+Maker (any): quiz list · quiz editor (rounds and questions; per question two optional picture links with a small preview; "Show in the public list" checkbox, off by default; the edit link with a Copy button once the quiz exists).
 Pictures show on the TV only: the question picture beside the question while bluffing (large) and guessing (small), the reveal picture in the real-answer card at the last reveal step. A link that fails to load shows nothing. Phones never show pictures.
 
 ## 11. Acceptance criteria

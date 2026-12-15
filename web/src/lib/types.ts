@@ -71,6 +71,8 @@ export interface MeView extends ViewBase {
 export interface QuizSummary {
   id: string
   title: string
+  /** Listed on the host's "Pick a quiz" for everyone. Hidden quizzes show only under "My quizzes". */
+  is_public: boolean
   question_count: number
   rounds: number[]
 }

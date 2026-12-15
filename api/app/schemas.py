@@ -25,6 +25,8 @@ class QuestionIn(BaseModel):
 class QuizIn(BaseModel):
     title: str = Field(min_length=1, max_length=120)
     questions: list[QuestionIn] = Field(min_length=1, max_length=60)
+    # Hidden quizzes are left out of GET /quizzes; anyone with the id can still host or read them.
+    is_public: bool = False
 
 
 class GameIn(BaseModel):

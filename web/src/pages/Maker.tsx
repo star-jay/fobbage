@@ -9,6 +9,16 @@ const blank = (round = 1): QuizQuestion => ({ round, text: '', correct_answer: '
 /** Pictures are links; the site is https, so only https links load. */
 const badLink = (u?: string | null) => !!u?.trim() && !u.trim().startsWith('https://')
 
+/** An edit link is /make/<id>#t=<edit token>. Opening one stores the token in this browser, then drops it
+ *  from the address bar. The token sits after the #, so it is never sent to a server. */
+function claimEditLink(id: string): string | null {
+  const t = new URLSearchParams(window.location.hash.slice(1)).get('t')
+  if (!t) return null
+  store.setEditToken(id, t)
+  window.history.replaceState(null, '', window.location.pathname + window.location.search)
+  return t
+}
+
 function PicField({ id, label, value, onChange }: { id: string; label: string; value?: string | null; onChange: (v: string) => void }) {
   const url = value?.trim() ?? ''
   return (
@@ -27,12 +37,24 @@ export function Maker() {
   const nav = useNavigate()
   const [title, setTitle] = useState('')
   const [qs, setQs] = useState<QuizQuestion[]>([blank(), blank(), blank()])
+  const [isPublic, setIsPublic] = useState(false)
+  const [copied, setCopied] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const token = id ? store.editToken(id) : null
+  const token = id ? claimEditLink(id) ?? store.editToken(id) : null
+  const editLink = id && token ? `${window.location.origin}/make/${id}#t=${encodeURIComponent(token)}` : null
 
   useEffect(() => {
-    if (id) api.quiz(id).then((q) => (setTitle(q.title), setQs(q.questions)), (e) => setError(e.message))
+    if (id) api.quiz(id).then((q) => (setTitle(q.title), setQs(q.questions), setIsPublic(q.is_public)), (e) => setError(e.message))
   }, [id])
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(editLink!)
+      setCopied(true)
+    } catch {
+      setCopied(false) // no clipboard (http, old browser): the link stays selectable in the box
+    }
+  }
 
   const set = (i: number, patch: Partial<QuizQuestion>) => setQs((a) => a.map((q, j) => (j === i ? { ...q, ...patch } : q)))
   const valid =
@@ -42,9 +64,9 @@ export function Maker() {
     const clean = qs.filter((q) => q.text.trim() && q.correct_answer.trim())
     setError(null)
     try {
-      if (id && token) await api.updateQuiz(id, token, title, clean)
+      if (id && token) await api.updateQuiz(id, token, title, clean, isPublic)
       else {
-        const r = await api.createQuiz(title, clean)
+        const r = await api.createQuiz(title, clean, isPublic)
         store.setEditToken(r.quiz.id, r.edit_token)
       }
       nav('/host')
@@ -53,7 +75,7 @@ export function Maker() {
     }
   }
 
-  if (id && !token) return <main className="page"><Wordmark /><h1>Not your quiz</h1><p className="muted">Only the browser that made a quiz can edit it.</p></main>
+  if (id && !token) return <main className="page"><Wordmark /><h1>Not your quiz</h1><p className="muted">Only the browser that made a quiz, or one that opened its edit link, can edit it.</p></main>
 
   return (
     <main className="page">
@@ -73,6 +95,19 @@ export function Maker() {
           <PicField id={`ri${i}`} label="Reveal picture link" value={q.reveal_image_url} onChange={(reveal_image_url) => set(i, { reveal_image_url })} />
         </div>
       ))}
+      <label className="row" style={{ cursor: 'pointer' }}>
+        <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} style={{ width: 24, height: 24 }} />
+        <span>Show in the public list <span className="muted">(off: only you see it, under My quizzes)</span></span>
+      </label>
+      {editLink && (
+        <div className="field">
+          <label htmlFor="el">Edit link: open it on another device to edit or host this quiz there. Anyone with it can change the quiz.</label>
+          <div className="row">
+            <input id="el" className="input" style={{ flex: 1, minWidth: 0, width: 'auto' }} readOnly value={editLink} onFocus={(e) => e.target.select()} />
+            <button className="btn small ghost" onClick={copyLink}>{copied ? 'Copied' : 'Copy'}</button>
+          </div>
+        </div>
+      )}
       <ErrorBox message={error} />
       <div className="row">
         <button className="btn ghost" onClick={() => setQs((a) => [...a, blank(a.at(-1)?.round ?? 1)])}>Add question</button>
