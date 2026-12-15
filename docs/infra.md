@@ -10,7 +10,7 @@ phone / TV browser
    ▼
 Cloudflare Workers ── VITE_API_URL baked in at build ──┐
                                                        ▼
-                         https://fobbage-api.onrender.com   (FastAPI, Docker)
+                         https://fobbage-api.onrender.com   (FastAPI, Docker, Frankfurt)
                                                        │  DATABASE_URL (session pooler)
                                                        ▼
                          Supabase Postgres, project qflelozqwqumnmuzegjx (eu-west-1)
@@ -23,7 +23,7 @@ Players poll the API (no websockets). All game state is in Postgres, so the API 
 | Piece | Host | Name / ID | URL | Deploys from |
 |---|---|---|---|---|
 | Web | Cloudflare Workers (static assets) | Worker `fobbage` | https://fobbage.reinjan-e.workers.dev | GitHub `star-jay/fobbage`, branch `develop`, path `web/` |
-| API | Render, free web service (Docker) | service `fobbage-api` (Blueprint `render.yaml`) | https://fobbage-api.onrender.com | GitHub `star-jay/fobbage`, branch `develop` |
+| API | Render, free web service (Docker), region **frankfurt** | service `fobbage-api` (Blueprint `render.yaml`) | https://fobbage-api.onrender.com | GitHub `star-jay/fobbage`, branch `develop` |
 | Database | Supabase, free plan | org `fobbage`, project `fobbage`, ref `qflelozqwqumnmuzegjx`, Postgres 17, eu-west-1 | session pooler `aws-1-eu-west-1.pooler.supabase.com:5432` | `supabase/migrations/` via the Supabase CLI |
 | Code | GitHub | `star-jay/fobbage` | https://github.com/star-jay/fobbage | `develop` is live; `staging` is the default branch (still v1 until merged) |
 
@@ -83,4 +83,7 @@ Paid fallback if ever needed: Render's smallest always-on instance is $7/month; 
 - The root `.gitignore` had v1 rules (`*db.*`, `*.json`) that silently hid `api/app/db.py` and `web/package.json`.
   Both are scoped now. If a host says a file is missing, run `git check-ignore -v <file>`.
 - Changing `WEB_ORIGIN` or `PUBLIC_WEB_URL` in Render needs a redeploy (save with deploy).
+- Keep the API in the same part of the world as the database. The first service landed in Render's default
+  region (Oregon) while Supabase is in Ireland: each query paid a transatlantic round trip (~1 s per request).
+  Render cannot move a service; the fix was a new service with `region: frankfurt`.
 - A new web domain means updating both Render variables, or the browser blocks the API (CORS).
