@@ -69,8 +69,9 @@ Paid fallback if ever needed: Render's smallest always-on instance is $7/month; 
 
 ## Health and monitoring
 - `GET /healthz`: no database. Render's health check.
-- `GET /healthz/db`: reads the `quizzes` table. Point the uptime pinger here every 10 minutes
-  (UptimeRobot or cron-job.org, personal account). Keeps Render awake and Supabase active.
+- `GET /healthz/db`: reads the `quizzes` table. **UptimeRobot** (personal account) pings it every 5 minutes,
+  which keeps Render awake and Supabase active. Both health routes accept `GET` and `HEAD`.
+  One pinged service uses ~744 of Render's 750 free hours a month: do not add a second free Render service.
 - Logs: Render dashboard > fobbage-api > Logs; Cloudflare > Workers > fobbage > Deployments for build logs.
 
 ## Releasing
