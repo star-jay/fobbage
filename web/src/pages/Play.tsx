@@ -86,7 +86,7 @@ function Join({ code, onJoined }: { code: string; onJoined: (p: StoredPlayer) =>
     <main className="phone">
       <Wordmark />
       <Waking offline={offline} />
-      <div><div className="eyebrow">Game {code.toUpperCase()}</div><h1 className="phone-h1" style={{ marginTop: 8 }}>What should we call you?</h1></div>
+      <div><div className="eyebrow">Game {code.toUpperCase()}</div><h1 className="phone-h1" style={{ marginTop: 8 }}>Fill in your name</h1></div>
       <form style={{ display: 'contents' }} onSubmit={submit}>
         <div className="field">
           <label htmlFor="nick">Nickname</label>
