@@ -220,13 +220,13 @@ def count_queries(fn):
     return len(seen)
 
 
-def test_gifts_once_per_player_for_gift_quiz_only(client):
+def test_gift_goes_to_most_liked_bluff_once_per_player(client):
     from app.config import get_settings
 
     plain = Game(client)
     plain.join("Ann"), plain.join("Ben")
     plain.host_do("start")
-    assert plain.state()["gift"] is None and plain.state()["gifted"] == []
+    assert plain.state()["gift"] is None
 
     g = Game(client)
     s = get_settings()
@@ -235,32 +235,43 @@ def test_gifts_once_per_player_for_gift_quiz_only(client):
         for n in ("Ann", "Ben", "Cy"):
             g.join(n)
         g.host_do("start")
-        for b in ("Cow", "Deer", "Elk"):
-            g.bluff({"Cow": "Ann", "Deer": "Ben", "Elk": "Cy"}[b], b)
+        g.bluff("Ann", "Cow"), g.bluff("Ben", "Deer"), g.bluff("Cy", "Elk")
         g.host_do("next")
         for n in ("Ann", "Ben", "Cy"):
             g.bluff(n, f"{n} two")
         g.host_do("next")  # guessing Q1
+        ben, cy = g.players["Ben"]["id"], g.players["Cy"]["id"]
 
-        # Q1: Ann's "Cow" fools Ben and Cy, Ben's "Deer" fools Ann. Ann gets the gift.
+        # Q1: Ann's "Cow" fools the most people, but Ben's "Deer" gets the most likes, so Ben gets the gift.
         g.guess("Ben", "Cow"), g.guess("Cy", "Cow"), g.guess("Ann", "Deer")
+        g.like("Ann", "Deer"), g.like("Cy", "Deer"), g.like("Ben", "Cow")
+        g.like("Ann", "Cow")  # liking your own bluff does not count
+        assert g.state()["gift"] is None  # nothing before the reveal
         g.host_do("reveal")
         st = g.state()
-        ann, ben = g.players["Ann"]["id"], g.players["Ben"]["id"]
-        assert st["gift"]["player_id"] == ann and st["gift"]["nickname"] == "Ann"
-        assert st["gift"]["answer_id"] == g.answer_id("Ann", "Cow")
-        assert st["gifted"] == [ann]
+        assert st["gift"]["player_id"] == ben and st["gift"]["answer_id"] == g.answer_id("Ben", "Deer")
+        assert "gifted" not in st
         queries_after_one = count_queries(g.state)
 
-        # Q2: Ann fools the most again, but already has a gift, so it goes to Ben (1 pick).
+        # Q2: Ben's bluff is liked most again, but he already has a gift, so it goes to Cy.
         g.host_do("next")
-        g.guess("Ben", "Ann two"), g.guess("Cy", "Ann two"), g.guess("Ann", "Ben two")
+        g.guess("Ann", "Ben two"), g.guess("Ben", "Cy two"), g.guess("Cy", "Ben two")
+        g.like("Ann", "Ben two"), g.like("Cy", "Ben two"), g.like("Ben", "Cy two")
         g.host_do("reveal")
-        st = g.state()
-        assert st["gift"]["player_id"] == ben
-        assert sorted(st["gifted"]) == sorted([ann, ben])
+        assert g.state()["gift"]["player_id"] == cy
         # More revealed questions must not mean more queries (no lazy load per question).
         assert count_queries(g.state) == queries_after_one
+
+        # Round 2, Q3: no likes, no gift.
+        g.host_do("next")  # round scoreboard
+        assert g.state()["gift"] is None
+        g.host_do("next")  # round 2 bluffing
+        for n in ("Ann", "Ben", "Cy"):
+            g.bluff(n, f"{n} three")
+        g.host_do("next")  # guessing Q3
+        g.guess("Ann", "Ben three"), g.guess("Ben", "Ann three"), g.guess("Cy", "Ann three")
+        g.host_do("reveal")
+        assert g.state()["gift"] is None
     finally:
         s.gift_quiz_ids = old
 

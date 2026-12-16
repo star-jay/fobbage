@@ -61,8 +61,6 @@ export interface HostView extends ViewBase {
   reveal_image_url?: string | null
   /** TEMPORARY (Whale Xmas quiz): this question's gift, at its reveal. Absent or null otherwise. */
   gift?: { player_id: string; nickname: string; answer_id: string } | null
-  /** TEMPORARY (Whale Xmas quiz): ids of players who got a gift so far. */
-  gifted?: string[]
 }
 
 export interface MeView extends ViewBase {

@@ -179,10 +179,10 @@ legacy/      v1 Django + React, untouched
 5. Round multiplier is the round number (v1 stored arbitrary multipliers in session JSON).
 
 **Temporary: gifts (Whale Xmas quiz, Dec 2026; remove after).** For quiz ids in `GIFT_QUIZ_IDS` only, each
-revealed question gives one gift: to the player whose bluff earned the most points on it, among players without a gift
-yet (ties: more likes, then the earlier bluff; no bluff points, no gift). Computed from scores, nothing stored.
-`GET /games/{code}/host` adds `gifted` (player ids) and, at the reveal, `gift {player_id, nickname, answer_id}`.
-The TV shows "🎁 A gift for <name>!" on that bluff's reveal step and 🎁 after gifted names on the scoreboard.
+revealed question gives one gift: to the player whose bluff got the most likes on it (own likes do not count), among
+players without a gift yet (ties: more bluff points, then the earlier bluff; no likes, no gift). Nothing stored.
+`GET /games/{code}/host` adds, at the reveal only, `gift {player_id, nickname, answer_id}` (else null).
+The TV shows only a 🎁 icon on that bluff's reveal step; no other screen shows gifts.
 
 ## 10. Screens (drives the design artifact)
 
