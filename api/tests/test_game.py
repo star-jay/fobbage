@@ -17,6 +17,7 @@ class Game:
     def __init__(self, client):
         self.c = client
         quiz = client.post(f"{API}/quizzes", json=QUIZ).json()["quiz"]
+        self.quiz_id = quiz["id"]
         g = client.post(f"{API}/games", json={"quiz_id": quiz["id"]}).json()
         self.code, self.host = g["code"], g["host_token"]
         self.players: dict[str, dict] = {}
@@ -202,6 +203,48 @@ def test_new_quiz_is_hidden_until_made_public(client):
     assert qid in listed()
     client.put(f"{API}/quizzes/{qid}", json=QUIZ, headers=auth(tok))
     assert qid not in listed()
+
+
+def test_gifts_once_per_player_for_gift_quiz_only(client):
+    from app.config import get_settings
+
+    plain = Game(client)
+    plain.join("Ann"), plain.join("Ben")
+    plain.host_do("start")
+    assert plain.state()["gift"] is None and plain.state()["gifted"] == []
+
+    g = Game(client)
+    s = get_settings()
+    old, s.gift_quiz_ids = s.gift_quiz_ids, g.quiz_id
+    try:
+        for n in ("Ann", "Ben", "Cy"):
+            g.join(n)
+        g.host_do("start")
+        for b in ("Cow", "Deer", "Elk"):
+            g.bluff({"Cow": "Ann", "Deer": "Ben", "Elk": "Cy"}[b], b)
+        g.host_do("next")
+        for n in ("Ann", "Ben", "Cy"):
+            g.bluff(n, f"{n} two")
+        g.host_do("next")  # guessing Q1
+
+        # Q1: Ann's "Cow" fools Ben and Cy, Ben's "Deer" fools Ann. Ann gets the gift.
+        g.guess("Ben", "Cow"), g.guess("Cy", "Cow"), g.guess("Ann", "Deer")
+        g.host_do("reveal")
+        st = g.state()
+        ann, ben = g.players["Ann"]["id"], g.players["Ben"]["id"]
+        assert st["gift"]["player_id"] == ann and st["gift"]["nickname"] == "Ann"
+        assert st["gift"]["answer_id"] == g.answer_id("Ann", "Cow")
+        assert st["gifted"] == [ann]
+
+        # Q2: Ann fools the most again, but already has a gift, so it goes to Ben (1 pick).
+        g.host_do("next")
+        g.guess("Ben", "Ann two"), g.guess("Cy", "Ann two"), g.guess("Ann", "Ben two")
+        g.host_do("reveal")
+        st = g.state()
+        assert st["gift"]["player_id"] == ben
+        assert sorted(st["gifted"]) == sorted([ann, ben])
+    finally:
+        s.gift_quiz_ids = old
 
 
 def test_sample_quiz_seeded_and_healthz(client):

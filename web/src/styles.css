@@ -146,6 +146,7 @@ textarea.input { padding: 14px 18px; resize: none; line-height: 1.2; }
 .reveal-card.correct .picker { background: rgba(23, 20, 43, 0.12); }
 .reveal-card .pts { font-family: var(--display); font-weight: 800; font-size: 34px; color: var(--coral); }
 .reveal-card.correct .pts { color: var(--ink); }
+.reveal-card .gift { font-family: var(--display); font-weight: 800; font-size: clamp(30px,3.4vw,44px); color: var(--yellow); } /* TEMPORARY: Whale Xmas quiz */
 .bars .bar-row { display: flex; align-items: center; gap: 20px; margin-bottom: 12px; }
 .bars .rk { width: 48px; font-family: var(--display); font-weight: 800; font-size: 36px; }
 .bars .nm { width: 170px; font-size: 28px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

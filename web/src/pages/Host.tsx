@@ -22,14 +22,14 @@ function Top({ v }: { v: HostView }) {
   )
 }
 
-function Bars({ rows }: { rows: ScoreRow[] }) {
+function Bars({ rows, gifted = [] }: { rows: ScoreRow[]; gifted?: string[] }) {
   const max = Math.max(1, ...rows.map((r) => r.score))
   return (
     <div className="bars">
       {rows.map((r, i) => (
         <div className="bar-row" key={r.player_id}>
           <div className="rk" style={i === 0 ? { color: 'var(--yellow)' } : undefined}>{r.rank}</div>
-          <div className="nm">{r.nickname}</div>
+          <div className="nm">{r.nickname}{gifted.includes(r.player_id) && ' 🎁'}</div>
           <div className="track"><div className="fill" style={{ width: `${(r.score / max) * 100}%`, background: letterColor(AVATARS.indexOf(r.avatar as never)) }} /></div>
           <div className="sc">{r.score}</div>
         </div>
@@ -147,6 +147,7 @@ function Reveal({ v, done }: { v: HostView; done: ReactNode }) {
             <div className={`reveal-card ${a.is_correct ? 'correct' : ''}`}>
               <div className="body">
               <div className="tag">{a.is_correct ? 'THE REAL ANSWER' : bluffBy(a)}</div>
+              {v.gift?.answer_id === a.id && <div className="gift">🎁 A gift for {v.gift.nickname}!</div>}
               <div className="txt" style={long ? { fontSize: 'clamp(28px,3vw,40px)' } : undefined}>{a.text}</div>
               <div className="who">
                 {picked.length ? (
@@ -320,7 +321,7 @@ export function HostGame() {
       {(v.status === 'scoreboard' || v.status === 'finished') && (
         <>
           <h1 style={{ fontSize: 'clamp(48px,7vw,72px)' }}>{v.status === 'finished' ? 'Final scores' : `End of round ${v.round}`}</h1>
-          <ScrollArea key={`s${v.step}`}><Bars rows={v.scoreboard ?? []} /></ScrollArea>
+          <ScrollArea key={`s${v.step}`}><Bars rows={v.scoreboard ?? []} gifted={v.gifted} /></ScrollArea>
           {v.status === 'scoreboard' && (
             <div className="row" style={{ justifyContent: 'space-between' }}>
               <span className="muted" style={{ fontSize: 20 }}>{v.has_next_round ? `Round ${v.round + 1} multiplies every point by ${v.round + 1}.` : 'That was the last round.'}</span>

@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     game_ttl_hours: int = 24
     poll_ms: int = 2000
     connected_window_s: int = 20
+    # TEMPORARY (Whale Xmas quiz, Dec 2026): quizzes, comma separated, whose games hand out one gift per
+    # question. See views.gifts. Remove after the event.
+    gift_quiz_ids: str = "b7e58a67-5214-478b-bcb8-c0287eefd9c9"
 
     @property
     def sqlalchemy_url(self) -> str:

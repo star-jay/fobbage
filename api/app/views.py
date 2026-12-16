@@ -1,7 +1,9 @@
 """Read models: what the host screen and a player's phone get to see."""
 
+import uuid
 from datetime import timedelta
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import engine
@@ -77,6 +79,39 @@ def _reveal_rows(turn: Turn, game: Game) -> list[dict]:
     return rows
 
 
+def gifts(db: Session, game: Game) -> dict[uuid.UUID, uuid.UUID]:
+    """TEMPORARY (Whale Xmas quiz): turn id -> the player who gets that question's gift.
+
+    Per revealed question, in play order: the player whose bluff earned the most points (= fooled the most
+    people), among players without a gift yet. Ties: more likes on their bluff, then the earlier bluff.
+    No bluff points, no gift. Read-only and computed from scores, so nothing is stored.
+    """
+    if str(game.quiz_id) not in {s.strip() for s in get_settings().gift_quiz_ids.split(",") if s.strip()}:
+        return {}
+    kicked = {p.id for p in game.players if p.is_kicked}
+    turns = db.scalars(
+        select(Turn).where(Turn.game_id == game.id, Turn.revealed.is_(True)).order_by(Turn.round, Turn.position)
+    )
+    out: dict[uuid.UUID, uuid.UUID] = {}
+    for turn in turns:
+        bluff_of = {b.player_id: b for b in turn.bluffs}
+        answer_by_key = {a.text_key: a for a in turn.answers if not a.is_correct}
+        best = None
+        for ts in turn.scores:
+            pid = ts.player_id
+            if ts.from_bluffs <= 0 or pid in kicked or pid in out.values() or pid not in bluff_of:
+                continue
+            answer = answer_by_key.get(bluff_of[pid].text_key)
+            owners = {b.player_id for b in turn.bluffs if answer and b.text_key == answer.text_key}
+            likes = sum(1 for lk in turn.likes if answer and lk.answer_id == answer.id and lk.player_id not in owners)
+            rank = (ts.from_bluffs, likes, -bluff_of[pid].created_at.timestamp())
+            if best is None or rank > best[0]:
+                best = (rank, pid)
+        if best:
+            out[turn.id] = best[1]
+    return out
+
+
 def host_view(db: Session, game: Game) -> dict:
     out = _base(db, game)
     turn = engine.current_turn(db, game)
@@ -108,6 +143,16 @@ def host_view(db: Session, game: Game) -> dict:
         out["reveal_image_url"] = turn.question.reveal_image_url
     if game.status in ("scoreboard", "finished", "reveal"):
         out["scoreboard"] = engine.scoreboard(db, game)
+    # TEMPORARY (Whale Xmas quiz): who got a gift so far, and this question's gift at its reveal.
+    given = gifts(db, game)
+    out["gifted"] = [str(pid) for pid in given.values()]
+    out["gift"] = None
+    if turn and game.status == "reveal" and turn.id in given:
+        pid = given[turn.id]
+        key = next(b.text_key for b in turn.bluffs if b.player_id == pid)
+        answer = next(a for a in turn.answers if a.text_key == key and not a.is_correct)
+        nick = next(p.nickname for p in game.players if p.id == pid)
+        out["gift"] = {"player_id": str(pid), "nickname": nick, "answer_id": str(answer.id)}
     return out
 
 

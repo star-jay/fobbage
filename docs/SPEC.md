@@ -178,6 +178,12 @@ legacy/      v1 Django + React, untouched
 4. No admin site, no Redis, no websockets (v1 also had none). Poll with version short-circuit.
 5. Round multiplier is the round number (v1 stored arbitrary multipliers in session JSON).
 
+**Temporary: gifts (Whale Xmas quiz, Dec 2026; remove after).** For quiz ids in `GIFT_QUIZ_IDS` only, each
+revealed question gives one gift: to the player whose bluff earned the most points on it, among players without a gift
+yet (ties: more likes, then the earlier bluff; no bluff points, no gift). Computed from scores, nothing stored.
+`GET /games/{code}/host` adds `gifted` (player ids) and, at the reveal, `gift {player_id, nickname, answer_id}`.
+The TV shows "🎁 A gift for <name>!" on that bluff's reveal step and 🎁 after gifted names on the scoreboard.
+
 ## 10. Screens (drives the design artifact)
 
 Host (landscape, TV): Home/pick quiz ("My quizzes", hidden ones included, above everyone's public quizzes) · Lobby (big QR + code + player chips) · Question (bluffing, with live "who's in" ticks) · Guessing (lettered answer cards) · Reveal (who picked what, who fooled whom, points; in steps: the bluffs nobody picked or liked together, then one bluff per screen from fewest to most picks and likes, the real answer last) · Round scoreboard · Final podium.
