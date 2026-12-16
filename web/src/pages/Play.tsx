@@ -113,9 +113,11 @@ function Join({ code, onJoined }: { code: string; onJoined: (p: StoredPlayer) =>
 }
 
 const ANSWER_MAX = 400
+/** The server sets how often phones poll (`POLL_MS` on the API), so it can be raised under load. */
+const phonePollMs = (v: MeView | null) => Math.min(Math.max(v?.poll_ms ?? 2000, 1000), 10000)
 
 function Game({ code, me, onLost }: { code: string; me: StoredPlayer; onLost: () => void }) {
-  const { data: v, error, offline, refresh } = usePoll<MeView>((prev) => api.me(code, me.token, prev?.version), 2000)
+  const { data: v, error, offline, refresh } = usePoll<MeView>((prev) => api.me(code, me.token, prev?.version), phonePollMs)
   const [text, setText] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)

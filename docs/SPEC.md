@@ -147,7 +147,7 @@ Health: `GET /healthz` (touches nothing; the host's health check). `GET /healthz
 
 Errors: `{error: {code, message}}`. Codes: `not_found`, `unauthorized`, `forbidden`, `stale_version`, `wrong_phase`, `nickname_taken`, `validation`.
 
-**Polling.** Phones poll `/me` every 2 s while foregrounded (5 s hidden, paused when finished); host polls `/host` every 1.5 s. A poll with `since=version` costs one indexed read and returns 304. Poll interval is returned by the server (`poll_ms`) so it can be raised under load.
+**Polling.** Phones poll `/me` every `poll_ms` (default 3 s, set with `POLL_MS` on the API; 2 s until the first answer; 2.5× slower, at least 5 s, while hidden; paused when finished); host polls `/host` every 1.5 s. A poll with `since=version` costs two indexed reads (game, player) and returns 304; it also writes `last_seen_at` at most every 5 s per player. Raise `POLL_MS` under load: the API runs on 0.1 CPU.
 
 **Client rules (slow connections).**
 - One poll in flight at a time per screen. A response with a lower `version` than the data on screen is dropped, so a late poll never puts the screen back a step (this was the "jumping" in the first playtest).
@@ -166,7 +166,7 @@ legacy/      v1 Django + React, untouched
 - Config is env-only: `DATABASE_URL` (Supabase *session pooler* string; any Postgres works), `WEB_ORIGIN` (CORS), `TOKEN_PEPPER`, `PUBLIC_WEB_URL` (used to build the QR URL). Frontend: `VITE_API_URL`.
 - Tests and local dev run on SQLite; production runs Postgres. Models use portable types only.
 - The API is stateless; it may be cold-started (free hosts sleep). The web shows a "waking the server…" state and retries; `healthz` can be pinged by a free uptime monitor.
-- Load: built for 10–20 players, more should work. 20 phones every 2 s + the host ≈ 11 req/s while active, most of them 304s; still far under Render/Supabase free limits.
+- Load: built for 10–20 players, more should work. 20 phones every 3 s + the host ≈ 7 req/s while active, most of them 304s, on 0.1 CPU. Not load-tested yet.
 - QR rendered client-side (`qrcode` lib), no external service.
 
 ## 9. Deliberate differences and clarifications vs v1

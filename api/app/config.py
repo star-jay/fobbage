@@ -17,7 +17,8 @@ class Settings(BaseSettings):
     auto_create_tables: bool = True
     seed_sample_quiz: bool = True
     game_ttl_hours: int = 24
-    poll_ms: int = 2000
+    # How often phones poll /me. The API runs on 0.1 CPU (Render free), so keep it modest.
+    poll_ms: int = 3000
     connected_window_s: int = 20
     # TEMPORARY (Whale Xmas quiz, Dec 2026): quizzes, comma separated, whose games hand out one gift per
     # question. See views.gifts. Remove after the event.

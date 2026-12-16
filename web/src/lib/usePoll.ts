@@ -23,7 +23,8 @@ type Versioned = { version: number }
  */
 export function usePoll<T extends Versioned>(
   fetcher: (prev: T | null) => Promise<T | null>,
-  intervalMs: number,
+  /** Fixed, or worked out from the latest data (phones use the server's `poll_ms`). Read on every tick. */
+  intervalMs: number | ((data: T | null) => number),
   enabled = true,
 ): PollState<T> {
   const [data, setDataState] = useState<T | null>(null)
@@ -32,6 +33,8 @@ export function usePoll<T extends Versioned>(
   const dataRef = useRef<T | null>(null)
   const fetchRef = useRef(fetcher)
   fetchRef.current = fetcher
+  const intervalRef = useRef(intervalMs)
+  intervalRef.current = intervalMs
   const kickRef = useRef<() => void>(() => undefined)
 
   const setData = useCallback((d: T) => {
@@ -53,7 +56,9 @@ export function usePoll<T extends Versioned>(
     const schedule = () => {
       window.clearTimeout(timer)
       if (!alive || stopped) return
-      const delay = document.hidden ? Math.max(intervalMs * 2.5, 5000) : isOffline ? 4000 : intervalMs
+      const i = intervalRef.current
+      const ms = typeof i === 'function' ? i(dataRef.current) : i
+      const delay = document.hidden ? Math.max(ms * 2.5, 5000) : isOffline ? 4000 : ms
       timer = window.setTimeout(run, delay)
     }
 
@@ -104,7 +109,7 @@ export function usePoll<T extends Versioned>(
       kickRef.current = () => undefined
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [enabled, intervalMs, setData])
+  }, [enabled, setData])
 
   const refresh = useCallback(() => kickRef.current(), [])
   return { data, error, offline, refresh, setData }
