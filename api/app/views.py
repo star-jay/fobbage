@@ -4,7 +4,7 @@ import uuid
 from datetime import timedelta
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app import engine
 from app.config import get_settings
@@ -89,8 +89,14 @@ def gifts(db: Session, game: Game) -> dict[uuid.UUID, uuid.UUID]:
     if str(game.quiz_id) not in {s.strip() for s in get_settings().gift_quiz_ids.split(",") if s.strip()}:
         return {}
     kicked = {p.id for p in game.players if p.is_kicked}
+    # One query per relationship (5 in all), not 4 lazy loads per revealed question.
     turns = db.scalars(
-        select(Turn).where(Turn.game_id == game.id, Turn.revealed.is_(True)).order_by(Turn.round, Turn.position)
+        select(Turn)
+        .where(Turn.game_id == game.id, Turn.revealed.is_(True))
+        .order_by(Turn.round, Turn.position)
+        .options(
+            selectinload(Turn.bluffs), selectinload(Turn.answers), selectinload(Turn.scores), selectinload(Turn.likes)
+        )
     )
     out: dict[uuid.UUID, uuid.UUID] = {}
     for turn in turns:
@@ -144,7 +150,8 @@ def host_view(db: Session, game: Game) -> dict:
     if game.status in ("scoreboard", "finished", "reveal"):
         out["scoreboard"] = engine.scoreboard(db, game)
     # TEMPORARY (Whale Xmas quiz): who got a gift so far, and this question's gift at its reveal.
-    given = gifts(db, game)
+    # Only the reveal and the scoreboards show gifts, so bluffing and guessing polls skip the queries.
+    given = gifts(db, game) if game.status in ("reveal", "scoreboard", "finished") else {}
     out["gifted"] = [str(pid) for pid in given.values()]
     out["gift"] = None
     if turn and game.status == "reveal" and turn.id in given:

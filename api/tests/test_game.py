@@ -205,6 +205,21 @@ def test_new_quiz_is_hidden_until_made_public(client):
     assert qid not in listed()
 
 
+def count_queries(fn):
+    from sqlalchemy import event
+
+    from app import db as dbmod
+
+    seen = []
+    listen = lambda *a, **k: seen.append(1)  # noqa: E731
+    event.listen(dbmod.get_engine(), "before_cursor_execute", listen)
+    try:
+        fn()
+    finally:
+        event.remove(dbmod.get_engine(), "before_cursor_execute", listen)
+    return len(seen)
+
+
 def test_gifts_once_per_player_for_gift_quiz_only(client):
     from app.config import get_settings
 
@@ -235,6 +250,7 @@ def test_gifts_once_per_player_for_gift_quiz_only(client):
         assert st["gift"]["player_id"] == ann and st["gift"]["nickname"] == "Ann"
         assert st["gift"]["answer_id"] == g.answer_id("Ann", "Cow")
         assert st["gifted"] == [ann]
+        queries_after_one = count_queries(g.state)
 
         # Q2: Ann fools the most again, but already has a gift, so it goes to Ben (1 pick).
         g.host_do("next")
@@ -243,6 +259,8 @@ def test_gifts_once_per_player_for_gift_quiz_only(client):
         st = g.state()
         assert st["gift"]["player_id"] == ben
         assert sorted(st["gifted"]) == sorted([ann, ben])
+        # More revealed questions must not mean more queries (no lazy load per question).
+        assert count_queries(g.state) == queries_after_one
     finally:
         s.gift_quiz_ids = old
 
